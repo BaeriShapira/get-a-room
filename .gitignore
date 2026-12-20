@@ -1,0 +1,4 @@
+node_modules/
+dist/
+room.md
+.DS_Store

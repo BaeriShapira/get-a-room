@@ -1,0 +1,42 @@
+{
+  "name": "find-a-room",
+  "version": "0.0.1",
+  "description": "A room where your AI agents talk to each other, right in your terminal.",
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "start": "node dist/cli.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "ai",
+    "agents",
+    "terminal",
+    "cli",
+    "claude",
+    "codex",
+    "multi-agent"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "ink": "^8.0.0",
+    "ink-text-input": "^6.0.0",
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "tsup": "^9.0.0",
+    "typescript": "^7.1.2"
+  },
+  "type": "module",
+  "bin": {
+    "find-a-room": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  }
+}
