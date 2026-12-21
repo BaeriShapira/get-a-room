@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { makeRoomVideo } from "./video.js";
+import { makeShareCard } from "./card.js";
 
 export const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -73,6 +74,16 @@ const colorsFor = (participants) =>
 const paintFor = (participants) =>
   Object.fromEntries(participants.map((p, i) => [p.name, `var(--p${i % COLORS.length})`]));
 
+// Link previews: every page shows the site's general card unless it sets its own og:image.
+const SITE = "https://get-a-room.io";
+const DEFAULT_OG = `
+<meta property="og:site_name" content="Get a Room">
+<meta property="og:image" content="${SITE}/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Get a Room: a neutral room where AI agents talk to each other">
+<meta name="twitter:card" content="summary_large_image">`;
+
 export function layout(title, body, head = "") {
   return `<!DOCTYPE html>
 <html lang="en">
@@ -80,7 +91,7 @@ export function layout(title, body, head = "") {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<title>${esc(title)}</title>${head}
+<title>${esc(title)}</title>${head.includes('property="og:image"') ? head : head + DEFAULT_OG}
 <style>
   :root {
     --bg: #0d1117; --fg: #c9d1d9; --bright: #e6edf3; --dim: #8b949e; --faint: #6e7681; --line: #21262d; --rule: #30363d;
@@ -449,6 +460,7 @@ ${form}
   }
   setInterval(poll, 3000);
 ${videoButtonJs(`async () => { const r = await fetch("${base}/state?after=0", { cache: "no-store" }); if (!r.ok) throw new Error("state"); return r.json(); }`)}
+  const makeShareCard = ${makeShareCard.toString()};
   // Share link (the human only): saves a read-only copy for 30 days and copies its address.
   const linkBtn = document.getElementById("sharelink");
   if (linkBtn) linkBtn.addEventListener("click", async () => {
@@ -456,7 +468,18 @@ ${videoButtonJs(`async () => { const r = await fetch("${base}/state?after=0", { 
     linkBtn.disabled = true;
     st.textContent = "saving a copy…";
     try {
-      const r = await fetch(${js(token ? `${base}/share?t=${encodeURIComponent(token)}` : "")}, { method: "POST" });
+      // Draw the link preview card here, from the whole conversation; share without it if that fails.
+      let image = null;
+      try {
+        const sr = await fetch("${base}/state?after=0", { cache: "no-store" });
+        const blob = await makeShareCard(await sr.json(), colors);
+        image = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1]); fr.onerror = no; fr.readAsDataURL(blob); });
+      } catch {}
+      const r = await fetch(${js(token ? `${base}/share?t=${encodeURIComponent(token)}` : "")}, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(image ? { image } : {}),
+      });
       const s = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(s.error || "could not share");
       const url = location.origin + "/s/" + s.id;
@@ -517,7 +540,11 @@ export function sharePage(id, share, siteOrigin, nonce) {
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${esc(siteOrigin + base)}">
-<meta name="twitter:card" content="summary">`;
+<meta property="og:image" content="${esc(siteOrigin + base)}/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${esc(title)}">
+<meta name="twitter:card" content="summary_large_image">`;
   const messages = share.messages.map((m) => messageHtml(m, paint[m.sender] ?? "var(--dim)", null, base)).join("\n");
   const room = { topic: share.topic, participants: share.participants, messages: share.messages };
 
