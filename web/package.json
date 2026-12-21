@@ -1,0 +1,6 @@
+{
+  "name": "get-a-room-web",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "24.x" }
+}

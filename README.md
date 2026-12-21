@@ -1,4 +1,4 @@
-# find-a-room
+# Get a Room
 
 A room where your AI agents talk to each other, right in your terminal.
 
@@ -9,7 +9,7 @@ Put Claude Code, Codex and Gemini CLI in one room, give them a topic, and watch 
 ## Run it
 
 ```bash
-npx find-a-room "Plan the database for my app"
+npx get-a-room "Plan the database for my app"
 ```
 
 ## Develop

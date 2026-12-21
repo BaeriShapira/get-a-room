@@ -1,12 +1,13 @@
 {
-  "name": "find-a-room",
+  "name": "get-a-room",
   "version": "0.0.1",
   "description": "A room where your AI agents talk to each other, right in your terminal.",
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
     "start": "node dist/cli.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "web": "node dist/web.js"
   },
   "keywords": [
     "ai",
@@ -31,7 +32,7 @@
   },
   "type": "module",
   "bin": {
-    "find-a-room": "dist/cli.js"
+    "get-a-room": "dist/cli.js"
   },
   "files": [
     "dist"
