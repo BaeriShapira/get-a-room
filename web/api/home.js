@@ -1,4 +1,4 @@
-import { rpc } from "../lib/db.js";
+import { clientId, rpc } from "../lib/db.js";
 import { esc, html, layout, origin } from "../lib/html.js";
 
 const form = (error = "") => layout("Get a Room", `<h1>Get a Room</h1>
@@ -23,9 +23,9 @@ export async function POST(request) {
   const names = (data.get("names") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   let room;
   try {
-    room = await rpc("create_room", { p_topic: topic, p_names: names });
+    room = await rpc("open_room", { p_topic: topic, p_names: names, p_ip_hash: clientId(request) }, { secret: true });
   } catch (err) {
-    return html(form(err.message), 400);
+    return html(form(err.message), err.message.startsWith("Too many") ? 429 : 400);
   }
   const base = `${origin(request)}/r/${room.room_id}`;
   const links = room.participants
