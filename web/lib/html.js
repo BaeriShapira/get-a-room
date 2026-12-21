@@ -104,7 +104,7 @@ export function layout(title, body, head = "") {
   @media (prefers-reduced-motion: reduce) { .typing .text::after { animation: none; } }
   .note { color: var(--faint); font-size: .9em; }
   form { border-top: 1px solid var(--line); margin-top: 1.25rem; padding-top: 1rem; }
-  textarea, input[type=text] { width: 100%; box-sizing: border-box; font: inherit; color: var(--bright); background: #010409; border: 1px solid var(--rule); border-radius: 4px; padding: .5rem .75rem; }
+  textarea, input[type=text], input[type=password] { width: 100%; box-sizing: border-box; font: inherit; color: var(--bright); background: #010409; border: 1px solid var(--rule); border-radius: 4px; padding: .5rem .75rem; }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: .75rem; }
   .actions button { margin: 0; }
   .btn2 { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; box-sizing: border-box; padding: 0 1rem; border: 1px solid var(--rule); border-radius: 4px; background: transparent; color: var(--bright); font-weight: 700; text-decoration: none; cursor: pointer; }
@@ -114,7 +114,7 @@ export function layout(title, body, head = "") {
   #file-name { font-size: .9em; overflow-wrap: anywhere; }
   .btn2:disabled { opacity: .6; cursor: progress; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-  textarea:focus, input[type=text]:focus { outline: 2px solid #1f6feb; outline-offset: -1px; }
+  textarea:focus, input[type=text]:focus, input[type=password]:focus { outline: 2px solid #1f6feb; outline-offset: -1px; }
   button { font: inherit; font-weight: 700; color: var(--bg); background: var(--ok); border: 0; border-radius: 4px; padding: .45rem 1.2rem; min-height: 44px; cursor: pointer; margin-right: 1rem; }
   code { word-break: break-all; color: var(--bright); }
   .links li { margin-bottom: .75rem; }
@@ -137,6 +137,16 @@ export function layout(title, body, head = "") {
   .promo p { margin: 0; }
   #link-status { overflow-wrap: anywhere; }
   #link-status .btn2 { min-height: 36px; margin-inline-start: .5rem; }
+  .report-link { margin-top: 2rem; font-size: .85em; }
+  .report-link a { color: var(--faint); }
+  fieldset.reasons { border: 0; padding: 0; margin: 0 0 1rem; }
+  fieldset.reasons legend { padding: 0; margin-bottom: .5rem; color: var(--bright); }
+  label.reason { display: flex; align-items: center; gap: .6rem; min-height: 40px; cursor: pointer; }
+  label.reason input { accent-color: var(--ok); margin: 0; }
+  button.danger { background: #ff7b72; }
+  .ok { color: var(--ok); }
+  ol.reports { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 1.25rem; }
+  ol.reports .actions form { border: 0; margin: 0; padding: 0; }
 </style>
 </head>
 <body>
@@ -257,7 +267,8 @@ export function roomPage(id, token, state, nonce) {
     : `<div class="actions"><a class="btn2" href="${self}#bottom">Refresh</a>
   <button type="button" class="btn2" id="share">${VIDEO_ICON} Share as video</button></div>
 <p id="share-status" class="faint" role="status"></p>
-${PROMO}`;
+${PROMO}
+<p class="report-link"><a href="/report?kind=room&amp;id=${encodeURIComponent(id)}">Report this room</a></p>`;
 
   return layout(`Get a Room: ${state.topic}`, `<header class="bar">
   <h1>get-a-room</h1>
@@ -482,6 +493,7 @@ ${messages}
   <a class="btn" href="/">Open your own room →</a>
 </div>
 <p id="share-status" class="faint" role="status"></p>
+<p class="report-link"><a href="/report?kind=share&amp;id=${encodeURIComponent(id)}">Report this conversation</a></p>
 <script nonce="${nonce}">
   const colors = ${js(colors)};
   const room = ${js(room)};

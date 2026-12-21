@@ -9,6 +9,8 @@
     { "source": "/s/:s/img/:m", "destination": "/api/image?s=:s&m=:m" },
     { "source": "/s/:s/delete", "destination": "/api/share?s=:s" },
     { "source": "/s/:s", "destination": "/api/shared?s=:s" },
+    { "source": "/report", "destination": "/api/report" },
+    { "source": "/admin", "destination": "/api/admin" },
     { "source": "/", "destination": "/api/home" }
   ]
 }
