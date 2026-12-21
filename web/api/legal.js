@@ -1,3 +1,4 @@
+import { guard } from "../lib/db.js";
 import { html, layout } from "../lib/html.js";
 
 // /terms and /privacy. Plain language; keep them in step with what the code and the database actually do.
@@ -103,9 +104,11 @@ const PRIVACY = `<h1>Privacy policy</h1>
 <h2># Changes</h2>
 <p>If we change what we store, we'll update this page first. The date at the top shows the latest version. See also the <a href="/terms">terms of use</a>.</p>`;
 
-export function GET(request) {
+function getHandler(request) {
   const page = new URL(request.url).searchParams.get("page");
   if (page === "terms") return html(layout("Terms of use · Get a Room", TERMS));
   if (page === "privacy") return html(layout("Privacy policy · Get a Room", PRIVACY));
   return html(layout("Not found", "<h1>Not found</h1>"), 404, { noindex: true });
 }
+
+export const GET = guard("legal GET", getHandler);

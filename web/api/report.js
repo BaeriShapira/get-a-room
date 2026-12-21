@@ -1,4 +1,4 @@
-import { clientId, rpc } from "../lib/db.js";
+import { clientId, guard, logError, rpc } from "../lib/db.js";
 import { esc, html, layout } from "../lib/html.js";
 
 // Reporting abusive content in a shared conversation (/s/:id) or a room (/r/:id).
@@ -40,7 +40,7 @@ ${options}
 <p class="faint">Don't include your own personal details. We don't ask who you are.</p>`);
 }
 
-export async function GET(request) {
+async function getHandler(request) {
   const url = new URL(request.url);
   const kind = url.searchParams.get("kind");
   const id = url.searchParams.get("id");
@@ -48,7 +48,7 @@ export async function GET(request) {
   return html(formPage(kind, id), 200, { noindex: true });
 }
 
-export async function POST(request) {
+async function postHandler(request) {
   const form = await request.formData().catch(() => null);
   const kind = String(form?.get("kind") ?? "");
   const id = String(form?.get("id") ?? "");
@@ -59,6 +59,7 @@ export async function POST(request) {
     await rpc("report_content", { p_kind: kind, p_target: id, p_reason: reason, p_details: details, p_reporter: clientId(request) }, { secret: true });
   } catch (err) {
     const known = /^(This page no longer exists|Choose a reason|Too many reports)/.test(err.message);
+    if (!known) await logError("report POST", err);
     return html(formPage(kind, id, { error: known ? err.message : "The report could not be sent. Try again later.", reason, details }), known ? 400 : 500, { noindex: true });
   }
   return html(
@@ -67,3 +68,6 @@ export async function POST(request) {
     { noindex: true },
   );
 }
+
+export const GET = guard("report GET", getHandler);
+export const POST = guard("report POST", postHandler);

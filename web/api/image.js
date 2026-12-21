@@ -1,9 +1,9 @@
-import { rpc } from "../lib/db.js";
+import { guard, rpc } from "../lib/db.js";
 import { json, securityHeaders } from "../lib/html.js";
 
 // Serves an image from a message: of a live room (?id=) or of a shared conversation (?s=).
 // Anyone with the link can see it, like the watch view.
-export async function GET(request) {
+async function getHandler(request) {
   const url = new URL(request.url);
   const message = Number(url.searchParams.get("m"));
   if (!Number.isSafeInteger(message) || message <= 0) return json({ error: "Not found" }, 404);
@@ -23,3 +23,5 @@ export async function GET(request) {
     },
   });
 }
+
+export const GET = guard("image GET", getHandler, { json: true });

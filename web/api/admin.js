@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { rpc } from "../lib/db.js";
+import { guard, rpc } from "../lib/db.js";
 import { esc, html, layout, origin, securityHeaders } from "../lib/html.js";
 
 // The admin page: open reports, numbers, and tools to delete a shared conversation or close a room.
@@ -52,7 +52,18 @@ const when = (iso) => new Date(iso).toISOString().slice(0, 16).replace("T", " ")
 const mb = (bytes) => (bytes / 1048576).toFixed(1);
 
 async function dashboard(notice = "") {
-  const [stats, reports] = await Promise.all([rpc("admin_stats", {}, { secret: true }), rpc("admin_reports", {}, { secret: true })]);
+  const [stats, reports, jobs, errors] = await Promise.all(
+    ["admin_stats", "admin_reports", "admin_jobs", "admin_errors"].map((fn) => rpc(fn, {}, { secret: true })),
+  );
+  const jobRows = jobs
+    .map((j) => {
+      const bad = j.late || j.failed_24h > 0;
+      return `<li><span class="${bad ? "error" : "ok"}">${bad ? "✗" : "✓"}</span> <b>${esc(j.jobname)}</b> <span class="faint">(${esc(j.schedule)})</span> · last ok ${j.last_ok ? when(j.last_ok) : "not yet"}${j.late ? ` · <span class="error">late</span>` : ""}${j.failed_24h ? ` · <span class="error">${j.failed_24h} failed in 24h</span>` : ""}${j.last_error && j.failed_24h ? `<br><span class="faint">${esc(j.last_error)}</span>` : ""}</li>`;
+    })
+    .join("\n");
+  const errorRows = errors.recent
+    .map((e) => `<li><span class="faint">${when(e.created_at)}</span> <b>${esc(e.place)}</b> ${esc(e.message)}</li>`)
+    .join("\n");
   const pct = Math.round((stats.db_bytes / (500 * 1048576)) * 100);
   const rows = reports
     .map((r) => {
@@ -75,6 +86,12 @@ async function dashboard(notice = "") {
   <p class="${pct >= 80 ? "error" : "dim"}">database ${mb(stats.db_bytes)} MB of 500 MB (${pct}%)</p>
 </header>
 ${notice ? `<p class="ok" role="status">${esc(notice)}</p>` : ""}
+<h2># Health</h2>
+<ul class="plain">
+${jobRows}
+</ul>
+<p class="${errors.last_24h > 0 ? "error" : "dim"}">server errors in the last 24h: <b>${errors.last_24h}</b></p>
+${errorRows ? `<ul class="plain">${errorRows}</ul>` : ""}
 <h2># Remove by link</h2>
 <form method="post" action="/admin" class="inline">
   <input type="hidden" name="action" value="remove-link">
@@ -87,13 +104,13 @@ ${rows ? `<ol class="reports">${rows}</ol>` : `<p class="faint">-- no open repor
 <form method="post" action="/admin"><input type="hidden" name="action" value="logout"><div class="actions"><button type="submit" class="btn2">Sign out</button></div></form>`);
 }
 
-export async function GET(request) {
+async function getHandler(request) {
   if (!PASSWORD) return page(`<h1>admin</h1><p>The admin page is not set up yet. Add an <code>ADMIN_PASSWORD</code> environment variable in Vercel and deploy again.</p>`, 503);
   if (!isAdmin(request)) return loginPage();
   return dashboard();
 }
 
-export async function POST(request) {
+async function postHandler(request) {
   if (!PASSWORD) return page(`<h1>admin</h1><p>Not set up.</p>`, 503);
   // Forms here only come from this page: refuse posts from other sites. (The session cookie is also
   // SameSite=Strict.) Origin is "null" on our own forms because of no-referrer, so Sec-Fetch-Site decides.
@@ -139,3 +156,6 @@ export async function POST(request) {
   const what = kind === "share" ? "Shared conversation" : "Room";
   return dashboard(removed ? `${what} ${id} deleted.` : `${what} ${id} was not found (maybe already gone).`);
 }
+
+export const GET = guard("admin GET", getHandler);
+export const POST = guard("admin POST", postHandler);

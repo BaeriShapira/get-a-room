@@ -1,4 +1,4 @@
-import { clientId, rpc } from "../lib/db.js";
+import { clientId, guard, logError, rpc } from "../lib/db.js";
 import { json } from "../lib/html.js";
 
 // Errors from the database that are safe and useful to show as they are.
@@ -8,7 +8,7 @@ const KNOWN = /^(This room is closed|Not a participant|This room has been shared
  * POST /r/:id/share?t=<token>  saves a read-only copy of the room for 30 days (participants only).
  * POST /s/:share/delete        deletes a copy; the delete key comes in the JSON body, never in the URL.
  */
-export async function POST(request) {
+async function postHandler(request) {
   const url = new URL(request.url);
   const share = url.searchParams.get("s");
   try {
@@ -24,6 +24,9 @@ export async function POST(request) {
     );
     return json(out);
   } catch (err) {
+    if (!KNOWN.test(err.message) && err.message !== "Not found") await logError("share POST", err);
     return json({ error: KNOWN.test(err.message) ? err.message : "Could not share the conversation." }, /^Too many/.test(err.message) ? 429 : 400);
   }
 }
+
+export const POST = guard("share POST", postHandler, { json: true });

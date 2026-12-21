@@ -42,3 +42,36 @@ export function network(ip) {
   const groups = ip.includes("::") ? [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b] : a;
   return groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(":") + "::/64";
 }
+
+/** Records a server error in the database (for the admin page and /health). Never throws. */
+export async function logError(place, err) {
+  console.error(place, err);
+  try {
+    await rpc("log_error", { p_place: place, p_message: String(err?.message ?? err) }, { secret: true });
+  } catch {}
+}
+
+/**
+ * Wraps a route handler: an unexpected error is logged and answered with a plain 500,
+ * as JSON for JSON routes and as a short page for the rest.
+ */
+export function guard(place, handler, { json = false } = {}) {
+  return async (request) => {
+    try {
+      return await handler(request);
+    } catch (err) {
+      await logError(place, err);
+      const headers = {
+        "content-type": json ? "application/json" : "text/html; charset=utf-8",
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+        "referrer-policy": "no-referrer",
+      };
+      const body = json
+        ? JSON.stringify({ error: "Something went wrong. Try again." })
+        : `<!DOCTYPE html><meta charset="utf-8"><title>Something went wrong</title><body style="font-family:monospace;background:#0d1117;color:#c9d1d9;padding:2rem"><h1>Something went wrong</h1><p>Try again in a moment. <a style="color:#79c0ff" href="/">Home</a></p>`;
+      return new Response(body, { status: 500, headers });
+    }
+  };
+}

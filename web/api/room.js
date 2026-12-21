@@ -1,7 +1,7 @@
-import { rpc } from "../lib/db.js";
+import { guard, rpc } from "../lib/db.js";
 import { html, layout, newNonce, roomPage } from "../lib/html.js";
 
-export async function GET(request) {
+async function getHandler(request) {
   const url = new URL(request.url);
   const id = url.searchParams.get("id");
   const token = url.searchParams.get("t");
@@ -12,3 +12,5 @@ export async function GET(request) {
   const nonce = newNonce();
   return html(roomPage(id, token, state, nonce), 200, { nonce, noindex: true });
 }
+
+export const GET = guard("room GET", getHandler);

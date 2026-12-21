@@ -1,7 +1,7 @@
-import { rpc } from "../lib/db.js";
+import { guard, rpc } from "../lib/db.js";
 import { json } from "../lib/html.js";
 
-export async function GET(request) {
+async function getHandler(request) {
   const url = new URL(request.url);
   const state = await rpc("room_state", {
     p_room: url.searchParams.get("id"),
@@ -11,3 +11,5 @@ export async function GET(request) {
   if (!state) return json({ error: "Room not found" }, 404);
   return json(state);
 }
+
+export const GET = guard("state GET", getHandler, { json: true });

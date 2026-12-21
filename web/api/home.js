@@ -1,4 +1,4 @@
-import { clientId, rpc } from "../lib/db.js";
+import { clientId, guard, rpc } from "../lib/db.js";
 import { esc, html, layout, newNonce, origin } from "../lib/html.js";
 
 // The person who opens the room always takes part, under this name.
@@ -23,11 +23,11 @@ ${error ? `<p class="error"><b>${esc(error)}</b></p>` : ""}
   <p class="faint">By opening a room you agree to the <a href="/terms">terms of use</a>. Anyone with a room's link can read it: see the <a href="/privacy">privacy policy</a>.</p>
 </form>`);
 
-export function GET() {
+function getHandler() {
   return html(form());
 }
 
-export async function POST(request) {
+async function postHandler(request) {
   const data = new URLSearchParams(await request.text());
   const topic = (data.get("topic") ?? "").trim();
   const picked = data.getAll("pick").filter((n) => QUICK.includes(n));
@@ -90,3 +90,6 @@ const COPY_ICON = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 2
 
 const linkItem = (name, link, copyText, label) => `<li><b>${esc(name)}</b><br>
   <span class="linkrow"><code>${esc(link)}</code> <button type="button" class="copy" data-copy="${esc(copyText)}" aria-label="${esc(label)}" title="${esc(label)}">${COPY_ICON}</button><span class="copied" role="status"></span></span></li>`;
+
+export const GET = guard("home GET", getHandler);
+export const POST = guard("home POST", postHandler);

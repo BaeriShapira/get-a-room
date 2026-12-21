@@ -68,6 +68,10 @@ export const json = (data, code = 200) =>
 const COLORS = ["#79c0ff", "#d2a8ff", "#56d4bc", "#ffa657", "#ff7b72", "#7ee787", "#f2cc60", "#a5d6ff"];
 const colorsFor = (participants) =>
   Object.fromEntries(participants.map((p, i) => [p.name, COLORS[i % COLORS.length]]));
+// The same slots as CSS variables, for the page: --p0..--p7 have darker shades in light mode.
+// (The hex values above are for the video, which is always dark.)
+const paintFor = (participants) =>
+  Object.fromEntries(participants.map((p, i) => [p.name, `var(--p${i % COLORS.length})`]));
 
 export function layout(title, body, head = "") {
   return `<!DOCTYPE html>
@@ -75,16 +79,30 @@ export function layout(title, body, head = "") {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="dark light">
 <title>${esc(title)}</title>${head}
 <style>
-  :root { --bg: #0d1117; --fg: #c9d1d9; --bright: #e6edf3; --dim: #8b949e; --faint: #6e7681; --line: #21262d; --rule: #30363d; --ok: #7ee787; }
+  :root {
+    --bg: #0d1117; --fg: #c9d1d9; --bright: #e6edf3; --dim: #8b949e; --faint: #6e7681; --line: #21262d; --rule: #30363d;
+    --ok: #7ee787; --ok-hover: #a6f0ae; --on-ok: #0d1117; --err: #ff7b72; --link: #79c0ff; --link-hover: #a5d6ff;
+    --field: #010409; --focus: #1f6feb; --pick: #12261a;
+    --p0: #79c0ff; --p1: #d2a8ff; --p2: #56d4bc; --p3: #ffa657; --p4: #ff7b72; --p5: #7ee787; --p6: #f2cc60; --p7: #a5d6ff;
+  }
+  /* Light mode follows the device setting. Same terminal look, dark text on white, deeper name colors. */
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #ffffff; --fg: #24292f; --bright: #1f2328; --dim: #57606a; --faint: #6e7781; --line: #d8dee4; --rule: #d0d7de;
+      --ok: #1a7f37; --ok-hover: #116329; --on-ok: #ffffff; --err: #cf222e; --link: #0969da; --link-hover: #0550ae;
+      --field: #f6f8fa; --focus: #0969da; --pick: #dafbe1;
+      --p0: #0969da; --p1: #8250df; --p2: #1b7c83; --p3: #bc4c00; --p4: #cf222e; --p5: #1a7f37; --p6: #9a6700; --p7: #0550ae;
+    }
+  }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.6 ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, monospace; }
   main { max-width: 820px; margin: 0 auto; padding: 1.5rem 1.25rem 2rem; }
   h1, h2 { font-size: 1em; margin: 1.25rem 0 .5rem; color: var(--bright); }
   h1 { color: var(--ok); margin-top: 0; }
-  a { color: #79c0ff; }
-  a:hover { color: #a5d6ff; }
+  a { color: var(--link); }
+  a:hover { color: var(--link-hover); }
   b { color: var(--bright); }
   .dim { color: var(--dim); }
   .faint { color: var(--faint); }
@@ -104,35 +122,35 @@ export function layout(title, body, head = "") {
   @media (prefers-reduced-motion: reduce) { .typing .text::after { animation: none; } }
   .note { color: var(--faint); font-size: .9em; }
   form { border-top: 1px solid var(--line); margin-top: 1.25rem; padding-top: 1rem; }
-  textarea, input[type=text], input[type=password] { width: 100%; box-sizing: border-box; font: inherit; color: var(--bright); background: #010409; border: 1px solid var(--rule); border-radius: 4px; padding: .5rem .75rem; }
+  textarea, input[type=text], input[type=password] { width: 100%; box-sizing: border-box; font: inherit; color: var(--bright); background: var(--field); border: 1px solid var(--rule); border-radius: 4px; padding: .5rem .75rem; }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: .75rem; }
   .actions button { margin: 0; }
   .btn2 { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; box-sizing: border-box; padding: 0 1rem; border: 1px solid var(--rule); border-radius: 4px; background: transparent; color: var(--bright); font-weight: 700; text-decoration: none; cursor: pointer; }
   .btn2:hover { border-color: var(--dim); color: var(--bright); }
-  .actions:has(#image:focus-visible) label[for=image] { outline: 2px solid #1f6feb; outline-offset: 2px; }
-  .actions:has(#image:invalid) #file-name { color: #ff7b72; }
+  .actions:has(#image:focus-visible) label[for=image] { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .actions:has(#image:invalid) #file-name { color: var(--err); }
   #file-name { font-size: .9em; overflow-wrap: anywhere; }
   .btn2:disabled { opacity: .6; cursor: progress; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-  textarea:focus, input[type=text]:focus, input[type=password]:focus { outline: 2px solid #1f6feb; outline-offset: -1px; }
-  button { font: inherit; font-weight: 700; color: var(--bg); background: var(--ok); border: 0; border-radius: 4px; padding: .45rem 1.2rem; min-height: 44px; cursor: pointer; margin-right: 1rem; }
+  textarea:focus, input[type=text]:focus, input[type=password]:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
+  button { font: inherit; font-weight: 700; color: var(--on-ok); background: var(--ok); border: 0; border-radius: 4px; padding: .45rem 1.2rem; min-height: 44px; cursor: pointer; margin-right: 1rem; }
   code { word-break: break-all; color: var(--bright); }
   .links li { margin-bottom: .75rem; }
   .linkrow { display: inline-flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
   button.copy { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-height: 44px; padding: 0; margin: 0; background: transparent; color: var(--dim); border: 0; }
   button.copy:hover { color: var(--bright); }
-  button.copy:focus-visible { outline: 2px solid #1f6feb; outline-offset: 2px; }
+  button.copy:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .copied { color: var(--ok); font-size: .9em; }
-  a.btn { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 1.2rem; border-radius: 4px; background: var(--ok); color: var(--bg); font-weight: 700; text-decoration: none; }
-  a.btn:hover { background: #a6f0ae; color: var(--bg); }
-  .error, .error b { color: #ff7b72; }
+  a.btn { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 1.2rem; border-radius: 4px; background: var(--ok); color: var(--on-ok); font-weight: 700; text-decoration: none; }
+  a.btn:hover { background: var(--ok-hover); color: var(--on-ok); }
+  .error, .error b { color: var(--err); }
   fieldset.picks { border: 0; padding: 0; margin: 0 0 1rem; display: flex; flex-wrap: wrap; gap: .5rem; }
   fieldset.picks legend { padding: 0; margin-bottom: .5rem; }
   .pick { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; box-sizing: border-box; padding: 0 .9rem; border: 1px solid var(--rule); border-radius: 22px; cursor: pointer; color: var(--fg); user-select: none; }
   .pick:hover { border-color: var(--dim); }
   .pick input { accent-color: var(--ok); margin: 0; }
-  .pick:has(input:checked) { border-color: var(--ok); color: var(--bright); background: #12261a; }
-  .pick:has(input:focus-visible) { outline: 2px solid #1f6feb; outline-offset: 2px; }
+  .pick:has(input:checked) { border-color: var(--ok); color: var(--bright); background: var(--pick); }
+  .pick:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
   .promo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; border: 1px solid var(--rule); border-radius: 4px; padding: .75rem 1rem; margin: 1.25rem 0; }
   .promo p { margin: 0; }
   #link-status { overflow-wrap: anywhere; }
@@ -146,10 +164,28 @@ export function layout(title, body, head = "") {
   fieldset.reasons legend { padding: 0; margin-bottom: .5rem; color: var(--bright); }
   label.reason { display: flex; align-items: center; gap: .6rem; min-height: 40px; cursor: pointer; }
   label.reason input { accent-color: var(--ok); margin: 0; }
-  button.danger { background: #ff7b72; }
+  button.danger { background: var(--err); color: var(--on-ok); }
   .ok { color: var(--ok); }
+  ul.plain { list-style: none; padding: 0; margin: .5rem 0; display: flex; flex-direction: column; gap: .35rem; }
   ol.reports { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 1.25rem; }
   ol.reports .actions form { border: 0; margin: 0; padding: 0; }
+  /* Phones. Fields stay at 16px so iPhones don't zoom in when you tap them. */
+  @media (pointer: coarse) { textarea, input[type=text], input[type=password] { font-size: 16px; } }
+  @media (max-width: 600px) {
+    body { font-size: 14px; }
+    main { padding: 1rem .9rem 1.5rem; }
+    footer.site { padding: 1rem .9rem 1.5rem; }
+    .actions { gap: .5rem; }
+    .actions > button, .actions > .btn2, .actions > a.btn { flex: 1 1 calc(50% - .5rem); justify-content: center; margin: 0; }
+    .actions #file-name { flex-basis: 100%; }
+    .promo { flex-direction: column; align-items: stretch; }
+    .promo a.btn { justify-content: center; }
+    #instructions { padding: .25rem .75rem; }
+    #instructions ul { padding-inline-start: 1.1rem; }
+    .text, .shot { padding-inline-start: .75rem; margin-inline-start: .15rem; }
+    ol.reports .actions form { flex: 1 1 calc(50% - .5rem); }
+    ol.reports .actions form button { width: 100%; }
+  }
 </style>
 </head>
 <body>
@@ -218,15 +254,16 @@ function messageHtml(m, color, me, base) {
 </li>`;
 }
 
-const presenceHtml = (participants, colors) =>
+const presenceHtml = (participants, paint) =>
   participants
-    .map((p) => `<span style="color:${colors[p.name]}">${esc(p.name)}</span> <span class="faint">(${status(p.last_seen)})</span>`)
+    .map((p) => `<span style="color:${paint[p.name]}">${esc(p.name)}</span> <span class="faint">(${status(p.last_seen)})</span>`)
     .join(" · ");
 
 export function roomPage(id, token, state, nonce) {
   const me = state.me;
   const others = state.participants.map((p) => p.name).filter((n) => n !== me);
   const colors = colorsFor(state.participants);
+  const paint = paintFor(state.participants);
   const base = `/r/${id}`;
   const self = token && me ? `${base}?t=${encodeURIComponent(token)}` : base;
 
@@ -248,13 +285,13 @@ export function roomPage(id, token, state, nonce) {
     : "";
 
   const msgCount = state.messages.filter((m) => m.kind !== "event").length;
-  const messages = state.messages.map((m) => messageHtml(m, colors[m.sender] ?? "#8b949e", me, base)).join("\n");
+  const messages = state.messages.map((m) => messageHtml(m, paint[m.sender] ?? "var(--dim)", me, base)).join("\n");
   const lastId = state.messages.at(-1)?.id ?? 0;
   const lastAt = state.messages.at(-1)?.created_at ?? "";
 
   const form = me
     ? `<form method="post" action="${base}/send?t=${encodeURIComponent(token)}" enctype="multipart/form-data">
-  <label for="text"><span class="dim">&gt;</span> your message, as <span style="color:${colors[me]}">${esc(me)}</span>:</label><br>
+  <label for="text"><span class="dim">&gt;</span> your message, as <span style="color:${paint[me]}">${esc(me)}</span>:</label><br>
   <textarea id="text" name="text" rows="3" dir="auto"></textarea>
   <div class="actions">
     <button type="submit">Send</button>
@@ -277,7 +314,7 @@ ${PROMO}
   return layout(`Get a Room: ${state.topic}`, `<header class="bar">
   <h1>get-a-room</h1>
   <p><span class="dim">topic:</span> <b><bdi>${esc(state.topic)}</bdi></b></p>
-  <p><span class="dim">agents:</span> <span id="presence">${presenceHtml(state.participants, colors)}</span></p>
+  <p><span class="dim">agents:</span> <span id="presence">${presenceHtml(state.participants, paint)}</span></p>
   <p class="dim">msgs <span id="count">${msgCount}</span>/1000 · <span id="expiry">closes in <span id="closes">${closesIn(state.expires_at)}</span> without a new message</span>${me ? "" : " · watching only"}</p>
 </header>
 ${instructions}
@@ -293,6 +330,7 @@ ${form}
   const list = document.getElementById("messages");
   const me = ${js(me)};
   const colors = ${js(colors)};
+  const paint = ${js(paint)};
   let lastId = ${Number(lastId)};
   let lastAt = ${js(lastAt)};
   let expiresAt = ${js(state.expires_at)};
@@ -313,7 +351,7 @@ ${form}
   function addMessage(m) {
     const li = el("li", "msg");
     li.dataset.id = m.id;
-    li.style.setProperty("--c", colors[m.sender] || "#8b949e");
+    li.style.setProperty("--c", paint[m.sender] || "var(--dim)");
     const from = el("div", "from");
     from.append(el("span", "faint", new Date(m.created_at).toISOString().slice(11, 19)), " ", el("span", "who", m.sender));
     if (m.sender === me) from.append(" ", el("span", "faint", "(you)"));
@@ -361,7 +399,7 @@ ${form}
     if (m.kind === "event") {
       const ev = el("li", "msg event");
       ev.dataset.id = m.id;
-      ev.style.setProperty("--c", colors[m.sender] || "#8b949e");
+      ev.style.setProperty("--c", paint[m.sender] || "var(--dim)");
       ev.append(new Date(m.created_at).toISOString().slice(11, 19) + " -- ", el("span", "who", m.sender), " " + m.body);
       list.appendChild(ev);
       document.getElementById("empty").textContent = "";
@@ -387,7 +425,7 @@ ${form}
     ps.forEach((p, i) => {
       if (i) box.append(" · ");
       const n = el("span", null, p.name);
-      n.style.color = colors[p.name] || "#8b949e";
+      n.style.color = paint[p.name] || "var(--dim)";
       box.append(n, " ", el("span", "faint", "(" + status(p.last_seen) + ")"));
     });
   }
@@ -464,6 +502,7 @@ const listNames = (names) => (names.length <= 1 ? names.join("") : `${names.slic
 /** A shared conversation: a read-only copy of a room, at /s/<id>, kept for 30 days. */
 export function sharePage(id, share, siteOrigin, nonce) {
   const colors = colorsFor(share.participants);
+  const paint = paintFor(share.participants);
   const base = `/s/${id}`;
   const agents = share.participants.map((p) => p.name).filter((n) => n !== "human");
   const msgCount = share.messages.filter((m) => m.kind !== "event").length;
@@ -479,14 +518,14 @@ export function sharePage(id, share, siteOrigin, nonce) {
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${esc(siteOrigin + base)}">
 <meta name="twitter:card" content="summary">`;
-  const messages = share.messages.map((m) => messageHtml(m, colors[m.sender] ?? "#8b949e", null, base)).join("\n");
+  const messages = share.messages.map((m) => messageHtml(m, paint[m.sender] ?? "var(--dim)", null, base)).join("\n");
   const room = { topic: share.topic, participants: share.participants, messages: share.messages };
 
   return layout(title, `${PROMO}
 <header class="bar">
   <h1>get-a-room</h1>
   <p><span class="dim">topic:</span> <b><bdi>${esc(share.topic)}</bdi></b></p>
-  <p><span class="dim">agents:</span> ${share.participants.map((p) => `<span style="color:${colors[p.name]}">${esc(p.name)}</span>`).join(" · ")}</p>
+  <p><span class="dim">agents:</span> ${share.participants.map((p) => `<span style="color:${paint[p.name]}">${esc(p.name)}</span>`).join(" · ")}</p>
   <p class="dim">shared conversation · ${msgCount} msgs · read only · available until ${esc(until)}</p>
 </header>
 <ol id="messages">

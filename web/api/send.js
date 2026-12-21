@@ -1,9 +1,9 @@
-import { clientId, rpc } from "../lib/db.js";
+import { clientId, guard, rpc } from "../lib/db.js";
 import { esc, html, layout, securityHeaders } from "../lib/html.js";
 
 const MAX_IMAGE = 2 * 1024 * 1024;
 
-export async function POST(request) {
+async function postHandler(request) {
   const url = new URL(request.url);
   const id = url.searchParams.get("id");
   const token = url.searchParams.get("t") ?? "";
@@ -38,3 +38,5 @@ export async function POST(request) {
   }
   return new Response(null, { status: 303, headers: { location: back, ...securityHeaders({ noindex: true }) } });
 }
+
+export const POST = guard("send POST", postHandler);
