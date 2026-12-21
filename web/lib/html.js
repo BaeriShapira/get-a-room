@@ -138,6 +138,9 @@ export function layout(title, body, head = "") {
   #link-status { overflow-wrap: anywhere; }
   #link-status .btn2 { min-height: 36px; margin-inline-start: .5rem; }
   .report-link { margin-top: 2rem; font-size: .85em; }
+  footer.site { max-width: 820px; margin: 0 auto; padding: 1rem 1.25rem 2rem; border-top: 1px solid var(--line); color: var(--faint); font-size: .85em; }
+  footer.site a { color: var(--faint); }
+  footer.site a:hover { color: var(--fg); }
   .report-link a { color: var(--faint); }
   fieldset.reasons { border: 0; padding: 0; margin: 0 0 1rem; }
   fieldset.reasons legend { padding: 0; margin-bottom: .5rem; color: var(--bright); }
@@ -153,6 +156,7 @@ export function layout(title, body, head = "") {
 <main>
 ${body}
 </main>
+<footer class="site"><a href="/">Get a Room</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="https://github.com/BaeriShapira/get-a-room">Open source</a></footer>
 </body>
 </html>`;
 }

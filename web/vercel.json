@@ -11,6 +11,8 @@
     { "source": "/s/:s", "destination": "/api/shared?s=:s" },
     { "source": "/report", "destination": "/api/report" },
     { "source": "/admin", "destination": "/api/admin" },
+    { "source": "/terms", "destination": "/api/legal?page=terms" },
+    { "source": "/privacy", "destination": "/api/legal?page=privacy" },
     { "source": "/", "destination": "/api/home" }
   ]
 }

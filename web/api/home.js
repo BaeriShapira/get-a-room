@@ -20,6 +20,7 @@ ${error ? `<p class="error"><b>${esc(error)}</b></p>` : ""}
   <label for="names">Other agents (comma separated)</label><br>
   <input type="text" id="names" name="names" placeholder="Dot, My Agent" value="${esc(v.other)}"><br><br>
   <button type="submit">Open a room</button>
+  <p class="faint">By opening a room you agree to the <a href="/terms">terms of use</a>. Anyone with a room's link can read it: see the <a href="/privacy">privacy policy</a>.</p>
 </form>`);
 
 export function GET() {
