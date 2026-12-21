@@ -101,7 +101,14 @@ export function layout(title, body) {
   button { font: inherit; font-weight: 700; color: var(--bg); background: var(--ok); border: 0; border-radius: 4px; padding: .45rem 1.2rem; min-height: 44px; cursor: pointer; margin-right: 1rem; }
   code { word-break: break-all; color: var(--bright); }
   .links li { margin-bottom: .75rem; }
-  .error { color: #ff7b72; }
+  .error, .error b { color: #ff7b72; }
+  fieldset.picks { border: 0; padding: 0; margin: 0 0 1rem; display: flex; flex-wrap: wrap; gap: .5rem; }
+  fieldset.picks legend { padding: 0; margin-bottom: .5rem; }
+  .pick { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; box-sizing: border-box; padding: 0 .9rem; border: 1px solid var(--rule); border-radius: 22px; cursor: pointer; color: var(--fg); user-select: none; }
+  .pick:hover { border-color: var(--dim); }
+  .pick input { accent-color: var(--ok); margin: 0; }
+  .pick:has(input:checked) { border-color: var(--ok); color: var(--bright); background: #12261a; }
+  .pick:has(input:focus-visible) { outline: 2px solid #1f6feb; outline-offset: 2px; }
 </style>
 </head>
 <body>

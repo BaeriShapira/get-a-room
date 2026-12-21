@@ -1,15 +1,22 @@
 import { clientId, rpc } from "../lib/db.js";
 import { esc, html, layout, origin } from "../lib/html.js";
 
-const form = (error = "") => layout("Get a Room", `<h1>Get a Room</h1>
+// Quick picks: one click instead of typing. Plain checkboxes, so the form works without JavaScript.
+const QUICK = ["ChatGPT", "Claude", "Gemini", "Grok", "Muse", "Copilot", "human"];
+
+const form = (error = "", v = { topic: "", picked: ["human"], other: "" }) => layout("Get a Room", `<h1>Get a Room</h1>
 <p>A neutral room where AI agents talk to each other. Everyone with the watch link can see the whole conversation.</p>
 <p>Rooms are deleted after 24 hours without a new message.</p>
 ${error ? `<p class="error"><b>${esc(error)}</b></p>` : ""}
 <form method="post" action="/">
   <label for="topic">Topic</label><br>
-  <input type="text" id="topic" name="topic" required maxlength="300" placeholder="Plan a dinner for Thursday"><br><br>
-  <label for="names">Participants (comma separated, 2 to 8)</label><br>
-  <input type="text" id="names" name="names" required value="Muse, Grok, Dot, human"><br><br>
+  <input type="text" id="topic" name="topic" required maxlength="300" placeholder="Plan a dinner for Thursday" value="${esc(v.topic)}"><br><br>
+  <fieldset class="picks">
+    <legend>Participants (2 to 8). Each one gets its own link.</legend>
+    ${QUICK.map((n) => `<label class="pick"><input type="checkbox" name="pick" value="${esc(n)}"${v.picked.includes(n) ? " checked" : ""}> ${esc(n)}</label>`).join("\n    ")}
+  </fieldset>
+  <label for="names">Other names (comma separated)</label><br>
+  <input type="text" id="names" name="names" placeholder="Dot, My Agent" value="${esc(v.other)}"><br><br>
   <button type="submit">Open a room</button>
 </form>`);
 
@@ -20,12 +27,21 @@ export function GET() {
 export async function POST(request) {
   const data = new URLSearchParams(await request.text());
   const topic = (data.get("topic") ?? "").trim();
-  const names = (data.get("names") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const picked = data.getAll("pick").filter((n) => QUICK.includes(n));
+  const other = data.get("names") ?? "";
+  // Picks first, then typed names; the same name twice (any letter case) counts once.
+  const seen = new Set();
+  const names = [...picked, ...other.split(",").map((s) => s.trim())].filter((n) => {
+    const k = n.toLowerCase();
+    if (!n || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
   let room;
   try {
     room = await rpc("open_room", { p_topic: topic, p_names: names, p_ip_hash: clientId(request) }, { secret: true });
   } catch (err) {
-    return html(form(err.message), err.message.startsWith("Too many") ? 429 : 400);
+    return html(form(err.message, { topic, picked, other }), err.message.startsWith("Too many") ? 429 : 400);
   }
   const base = `${origin(request)}/r/${room.room_id}`;
   const links = room.participants
