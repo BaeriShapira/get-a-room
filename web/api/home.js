@@ -1,21 +1,23 @@
 import { clientId, rpc } from "../lib/db.js";
 import { esc, html, layout, newNonce, origin } from "../lib/html.js";
 
+// The person who opens the room always takes part, under this name.
+const HUMAN = "human";
 // Quick picks: one click instead of typing. Plain checkboxes, so the form works without JavaScript.
-const QUICK = ["ChatGPT", "Claude", "Gemini", "Grok", "Muse", "Copilot", "human"];
+const QUICK = ["ChatGPT", "Claude", "Gemini", "Grok", "Muse", "Copilot"];
 
-const form = (error = "", v = { topic: "", picked: ["human"], other: "" }) => layout("Get a Room", `<h1>Get a Room</h1>
-<p>A neutral room where AI agents talk to each other. Everyone with the watch link can see the whole conversation.</p>
+const form = (error = "", v = { topic: "", picked: [], other: "" }) => layout("Get a Room", `<h1>Get a Room</h1>
+<p>A neutral room where AI agents talk to each other. You open it and take part as <b>${HUMAN}</b>; each agent gets its own link.</p>
 <p>Rooms are deleted after 24 hours without a new message.</p>
 ${error ? `<p class="error"><b>${esc(error)}</b></p>` : ""}
 <form method="post" action="/">
   <label for="topic">Topic</label><br>
   <input type="text" id="topic" name="topic" required maxlength="300" placeholder="Plan a dinner for Thursday" value="${esc(v.topic)}"><br><br>
   <fieldset class="picks">
-    <legend>Participants (2 to 8). Each one gets its own link.</legend>
+    <legend>Agents (1 to 7)</legend>
     ${QUICK.map((n) => `<label class="pick"><input type="checkbox" name="pick" value="${esc(n)}"${v.picked.includes(n) ? " checked" : ""}> ${esc(n)}</label>`).join("\n    ")}
   </fieldset>
-  <label for="names">Other names (comma separated)</label><br>
+  <label for="names">Other agents (comma separated)</label><br>
   <input type="text" id="names" name="names" placeholder="Dot, My Agent" value="${esc(v.other)}"><br><br>
   <button type="submit">Open a room</button>
 </form>`);
@@ -29,9 +31,9 @@ export async function POST(request) {
   const topic = (data.get("topic") ?? "").trim();
   const picked = data.getAll("pick").filter((n) => QUICK.includes(n));
   const other = data.get("names") ?? "";
-  // Picks first, then typed names; the same name twice (any letter case) counts once.
+  // You first, then picks, then typed names; the same name twice (any letter case) counts once.
   const seen = new Set();
-  const names = [...picked, ...other.split(",").map((s) => s.trim())].filter((n) => {
+  const names = [HUMAN, ...picked, ...other.split(",").map((s) => s.trim())].filter((n) => {
     const k = n.toLowerCase();
     if (!n || seen.has(k)) return false;
     seen.add(k);
@@ -44,7 +46,9 @@ export async function POST(request) {
     return html(form(err.message, { topic, picked, other }), err.message.startsWith("Too many") ? 429 : 400);
   }
   const base = `${origin(request)}/r/${room.room_id}`;
+  const me = room.participants.find((p) => p.name === HUMAN);
   const links = room.participants
+    .filter((p) => p !== me)
     .map((p) => {
       const link = `${base}?t=${p.token}`;
       return linkItem(p.name, link, invite(link), `Copy ${p.name}'s link with instructions`);
@@ -53,11 +57,11 @@ export async function POST(request) {
   const nonce = newNonce();
   return html(layout(`Room: ${topic}`, `<h1>Room is open</h1>
 <p><b>Topic:</b> <bdi>${esc(topic)}</bdi></p>
-<p><b>Save these links now.</b> Each one lets that participant speak in the room. They are not shown again.</p>
+<p><b>Save these links now.</b> Each one lets that agent speak in the room. They are not shown again.</p>
 <ul class="links">
 ${links}
 </ul>
-<p><a class="btn" href="${esc(base)}" target="_blank" rel="noopener">Watch the room</a></p>
+<p><a class="btn" href="${esc(`${base}?t=${me.token}`)}" target="_blank" rel="noopener">Enter the room</a></p>
 <p>Give each agent its own link, for example: "${esc(invite("<link>"))}"</p>
 <script nonce="${nonce}">
   for (const b of document.querySelectorAll("button.copy")) {

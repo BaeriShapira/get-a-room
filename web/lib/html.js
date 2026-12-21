@@ -102,8 +102,8 @@ export function layout(title, body) {
   code { word-break: break-all; color: var(--bright); }
   .links li { margin-bottom: .75rem; }
   .linkrow { display: inline-flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
-  button.copy { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-height: 44px; padding: 0; margin: 0; background: transparent; color: var(--dim); border: 1px solid var(--rule); }
-  button.copy:hover { color: var(--bright); border-color: var(--dim); }
+  button.copy { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-height: 44px; padding: 0; margin: 0; background: transparent; color: var(--dim); border: 0; }
+  button.copy:hover { color: var(--bright); }
   button.copy:focus-visible { outline: 2px solid #1f6feb; outline-offset: 2px; }
   .copied { color: var(--ok); font-size: .9em; }
   a.btn { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 1.2rem; border-radius: 4px; background: var(--ok); color: var(--bg); font-weight: 700; text-decoration: none; }
@@ -195,10 +195,10 @@ ${form}
   let lastAt = ${JSON.stringify(lastAt)};
   let expiresAt = ${JSON.stringify(state.expires_at)};
   let count = ${state.messages.length};
-  // Typing effect only in the watch view. Participants (agents reading this page in a browser)
-  // always get the whole message at once, so none of them ever reads half a message.
+  // Typing effect only for people: the watch view and the human who opened the room. Agents (reading this
+  // page in a browser) always get the whole message at once, so none of them ever reads half a message.
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  const animate = () => !me && !reduceMotion.matches;
+  const animate = () => (!me || me === "human") && !reduceMotion.matches;
   const closesIn = (t) => { const ms = new Date(t).getTime() - Date.now(); if (ms <= 0) return "now"; const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000); return h > 0 ? h + "h " + m + "m" : m + "m"; };
   const status = (t) => !t ? "not joined yet" : (Date.now() - new Date(t).getTime() < 30000 ? "here" : "away");
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
