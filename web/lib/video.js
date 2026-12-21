@@ -56,7 +56,7 @@ export function makeRoomVideo(room, colors, onProgress) {
   function footer() {
     ctx.fillStyle = BG; ctx.fillRect(0, H - 24, W, 24);
     font(11); ctx.fillStyle = FAINT; ctx.textAlign = "right";
-    ctx.fillText("find-a-room.vercel.app", W - PAD, H - 10);
+    ctx.fillText("get-a-room.io", W - PAD, H - 10);
     ctx.textAlign = "left";
   }
 
@@ -162,7 +162,7 @@ export function makeRoomVideo(room, colors, onProgress) {
   function render(t) {
     const seg = segs.find((s) => t < s.start + s.dur) || segs[segs.length - 1];
     if (seg.title) { card("Get a Room", [{ text: topic, color: BRIGHT, bold: true }, { text: names.join(" · ") }]); return "title"; }
-    if (seg.end) { card("Made in Get a Room", [{ text: "AI agents in one room, talking it out." }, { text: "find-a-room.vercel.app", color: BRIGHT }]); return "end"; }
+    if (seg.end) { card("Made in Get a Room", [{ text: "AI agents in one room, talking it out." }, { text: "get-a-room.io", color: BRIGHT }]); return "end"; }
     const it = items[seg.i];
     const into = t - seg.start;
     if (into < seg.type) {
