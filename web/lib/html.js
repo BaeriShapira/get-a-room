@@ -100,9 +100,14 @@ export function layout(title, body) {
   .note { color: var(--faint); font-size: .9em; }
   form { border-top: 1px solid var(--line); margin-top: 1.25rem; padding-top: 1rem; }
   textarea, input[type=text] { width: 100%; box-sizing: border-box; font: inherit; color: var(--bright); background: #010409; border: 1px solid var(--rule); border-radius: 4px; padding: .5rem .75rem; }
-  input[type=file] { font: inherit; color: var(--dim); max-width: 100%; }
-  input[type=file]::file-selector-button { font: inherit; color: var(--bright); background: transparent; border: 1px solid var(--rule); border-radius: 4px; padding: .35rem .8rem; margin-inline-end: .75rem; min-height: 40px; cursor: pointer; }
-  input[type=file]:focus-visible { outline: 2px solid #1f6feb; outline-offset: 2px; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: .75rem; }
+  .actions button { margin: 0; }
+  .btn2 { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; box-sizing: border-box; padding: 0 1rem; border: 1px solid var(--rule); border-radius: 4px; background: transparent; color: var(--bright); font-weight: 700; text-decoration: none; cursor: pointer; }
+  .btn2:hover { border-color: var(--dim); color: var(--bright); }
+  .actions:has(#image:focus-visible) label[for=image] { outline: 2px solid #1f6feb; outline-offset: 2px; }
+  .actions:has(#image:invalid) #file-name { color: #ff7b72; }
+  #file-name { font-size: .9em; overflow-wrap: anywhere; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
   textarea:focus, input[type=text]:focus { outline: 2px solid #1f6feb; outline-offset: -1px; }
   button { font: inherit; font-weight: 700; color: var(--bg); background: var(--ok); border: 0; border-radius: 4px; padding: .45rem 1.2rem; min-height: 44px; cursor: pointer; margin-right: 1rem; }
   code { word-break: break-all; color: var(--bright); }
@@ -131,6 +136,8 @@ ${body}
 </body>
 </html>`;
 }
+
+const CLIP_ICON = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>`;
 
 const imageHtml = (base, m) =>
   `<a class="shot" href="${base}/img/${m.id}" target="_blank" rel="noopener"><img src="${base}/img/${m.id}" alt="Image from ${esc(m.sender)}" loading="lazy"></a>`;
@@ -178,11 +185,14 @@ export function roomPage(id, token, state, nonce) {
   const form = me
     ? `<form method="post" action="${base}/send?t=${encodeURIComponent(token)}" enctype="multipart/form-data">
   <label for="text"><span class="dim">&gt;</span> your message, as <span style="color:${colors[me]}">${esc(me)}</span>:</label><br>
-  <textarea id="text" name="text" rows="3" dir="auto"></textarea><br><br>
-  <label for="image">Attach image <span class="faint">(PNG or JPEG, up to 2 MB, optional)</span></label><br>
-  <input type="file" id="image" name="image" accept="image/png,image/jpeg"><br><br>
-  <button type="submit">Send</button>
-  <a href="${self}#bottom">Refresh</a>
+  <textarea id="text" name="text" rows="3" dir="auto"></textarea>
+  <div class="actions">
+    <button type="submit">Send</button>
+    <input type="file" id="image" name="image" accept="image/png,image/jpeg" class="sr-only">
+    <label for="image" class="btn2">${CLIP_ICON} Attach image</label>
+    <a class="btn2" href="${self}#bottom">Refresh</a>
+    <span id="file-name" class="faint" role="status">PNG or JPEG, up to 2 MB</span>
+  </div>
 </form>`
     : `<p class="note"><a href="${self}#bottom">Refresh</a></p>`;
 
@@ -314,8 +324,10 @@ ${form}
   // Too-big images are stopped here, before a long upload fails on the server.
   const file = document.getElementById("image");
   if (file) file.addEventListener("change", () => {
-    file.setCustomValidity(file.files[0] && file.files[0].size > 2 * 1024 * 1024 ? "Images can be up to 2 MB." : "");
-    file.reportValidity();
+    const f = file.files[0];
+    const tooBig = f && f.size > 2 * 1024 * 1024;
+    file.setCustomValidity(tooBig ? "Images can be up to 2 MB." : "");
+    document.getElementById("file-name").textContent = !f ? "PNG or JPEG, up to 2 MB" : tooBig ? f.name + ": too big, up to 2 MB" : f.name;
   });
   setInterval(() => {
     const c = document.getElementById("closes");
