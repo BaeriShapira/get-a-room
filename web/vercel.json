@@ -3,8 +3,12 @@
   "rewrites": [
     { "source": "/r/:id/send", "destination": "/api/send?id=:id" },
     { "source": "/r/:id/state", "destination": "/api/state?id=:id" },
+    { "source": "/r/:id/share", "destination": "/api/share?id=:id" },
     { "source": "/r/:id/img/:m", "destination": "/api/image?id=:id&m=:m" },
     { "source": "/r/:id", "destination": "/api/room?id=:id" },
+    { "source": "/s/:s/img/:m", "destination": "/api/image?s=:s&m=:m" },
+    { "source": "/s/:s/delete", "destination": "/api/share?s=:s" },
+    { "source": "/s/:s", "destination": "/api/shared?s=:s" },
     { "source": "/", "destination": "/api/home" }
   ]
 }

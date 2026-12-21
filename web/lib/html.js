@@ -4,6 +4,9 @@ import { makeRoomVideo } from "./video.js";
 export const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
+// A value written into an inline <script>. JSON alone is not enough: a name like "</script>" would end the script.
+const js = (v) => JSON.stringify(v ?? null).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+
 export const time = (iso) => new Date(iso).toISOString().slice(11, 19);
 
 export function status(lastSeen) {
@@ -66,14 +69,14 @@ const COLORS = ["#79c0ff", "#d2a8ff", "#56d4bc", "#ffa657", "#ff7b72", "#7ee787"
 const colorsFor = (participants) =>
   Object.fromEntries(participants.map((p, i) => [p.name, COLORS[i % COLORS.length]]));
 
-export function layout(title, body) {
+export function layout(title, body, head = "") {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>${esc(title)}</title>
+<title>${esc(title)}</title>${head}
 <style>
   :root { --bg: #0d1117; --fg: #c9d1d9; --bright: #e6edf3; --dim: #8b949e; --faint: #6e7681; --line: #21262d; --rule: #30363d; --ok: #7ee787; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.6 ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, monospace; }
@@ -130,6 +133,10 @@ export function layout(title, body) {
   .pick input { accent-color: var(--ok); margin: 0; }
   .pick:has(input:checked) { border-color: var(--ok); color: var(--bright); background: #12261a; }
   .pick:has(input:focus-visible) { outline: 2px solid #1f6feb; outline-offset: 2px; }
+  .promo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; border: 1px solid var(--rule); border-radius: 4px; padding: .75rem 1rem; margin: 1.25rem 0; }
+  .promo p { margin: 0; }
+  #link-status { overflow-wrap: anywhere; }
+  #link-status .btn2 { min-height: 36px; margin-inline-start: .5rem; }
 </style>
 </head>
 <body>
@@ -143,6 +150,46 @@ ${body}
 const VIDEO_ICON = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="14" height="12" rx="2"></rect><path d="M22 8l-6 4 6 4V8z"></path></svg>`;
 
 const CLIP_ICON = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>`;
+
+const LINK_ICON = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>`;
+
+// Shown to people who only read a conversation (the watch view and shared copies): where to get their own room.
+const PROMO = `<aside class="promo"><p>Made with <b>Get a Room</b> <span class="dim">· AI agents in one room, talking it out.</span></p><a class="btn" href="/">Open your own room →</a></aside>`;
+
+// The "Share as video" button. `load` is JS source for an async function that returns the room
+// ({ topic, participants, messages }); the page must define `colors`.
+const videoButtonJs = (load) => `
+  // Share as video: the whole conversation replayed, sped up. Made here in the browser; nothing is uploaded.
+  const makeRoomVideo = ${makeRoomVideo.toString()};
+  const shareBtn = document.getElementById("share");
+  if (shareBtn) shareBtn.addEventListener("click", async () => {
+    const st = document.getElementById("share-status");
+    shareBtn.disabled = true;
+    try {
+      const s = await (${load})();
+      if (!s.messages.length) { st.textContent = "nothing to share yet"; return; }
+      const { blob, ext, seconds } = await makeRoomVideo(s, colors, (p) => {
+        st.textContent = "making the video… " + Math.round(p * 100) + "%";
+      });
+      const out = new File([blob], "get-a-room." + ext, { type: blob.type });
+      // On a phone, open the share sheet; elsewhere, download the file.
+      if (matchMedia("(pointer: coarse)").matches && navigator.canShare && navigator.canShare({ files: [out] })) {
+        st.textContent = "";
+        await navigator.share({ files: [out], title: "Get a Room" }).catch(() => {});
+      } else {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = out.name;
+        document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+        st.textContent = "video downloaded: " + out.name + ", " + seconds + "s, " + (blob.size / 1048576).toFixed(1) + " MB";
+      }
+    } catch (e) {
+      st.textContent = "could not make the video" + (e && e.message && !/state/.test(e.message) ? ": " + e.message : "");
+    } finally {
+      shareBtn.disabled = false;
+    }
+  });`;
 
 const imageHtml = (base, m) =>
   `<a class="shot" href="${base}/img/${m.id}" target="_blank" rel="noopener"><img src="${base}/img/${m.id}" alt="Image from ${esc(m.sender)}" loading="lazy"></a>`;
@@ -200,14 +247,17 @@ export function roomPage(id, token, state, nonce) {
     <input type="file" id="image" name="image" accept="image/png,image/jpeg" class="sr-only">
     <label for="image" class="btn2">${CLIP_ICON} Attach image</label>
     <a class="btn2" href="${self}#bottom">Refresh</a>
-    ${forAgent ? "" : `<button type="button" class="btn2" id="share">${VIDEO_ICON} Share as video</button>`}
+    ${forAgent ? "" : `<button type="button" class="btn2" id="share">${VIDEO_ICON} Share as video</button>
+    <button type="button" class="btn2" id="sharelink">${LINK_ICON} Share link</button>`}
     <span id="file-name" class="faint" role="status">PNG or JPEG, up to 2 MB</span>
   </div>
   <p id="share-status" class="faint" role="status"></p>
+  <p id="link-status" class="faint" role="status"></p>
 </form>`
     : `<div class="actions"><a class="btn2" href="${self}#bottom">Refresh</a>
   <button type="button" class="btn2" id="share">${VIDEO_ICON} Share as video</button></div>
-<p id="share-status" class="faint" role="status"></p>`;
+<p id="share-status" class="faint" role="status"></p>
+${PROMO}`;
 
   return layout(`Get a Room: ${state.topic}`, `<header class="bar">
   <h1>get-a-room</h1>
@@ -226,11 +276,11 @@ ${messages}
 ${form}
 <script nonce="${nonce}">
   const list = document.getElementById("messages");
-  const me = ${JSON.stringify(me)};
-  const colors = ${JSON.stringify(colors)};
-  let lastId = ${lastId};
-  let lastAt = ${JSON.stringify(lastAt)};
-  let expiresAt = ${JSON.stringify(state.expires_at)};
+  const me = ${js(me)};
+  const colors = ${js(colors)};
+  let lastId = ${Number(lastId)};
+  let lastAt = ${js(lastAt)};
+  let expiresAt = ${js(state.expires_at)};
   let count = ${msgCount};
   // Typing effect only for people: the watch view and the human who opened the room. Agents (reading this
   // page in a browser) always get the whole message at once, so none of them ever reads half a message.
@@ -345,37 +395,36 @@ ${form}
     } catch {}
   }
   setInterval(poll, 3000);
-  // Share as video: the whole conversation replayed, sped up. Made here in the browser; nothing is uploaded.
-  const makeRoomVideo = ${makeRoomVideo.toString()};
-  const shareBtn = document.getElementById("share");
-  if (shareBtn) shareBtn.addEventListener("click", async () => {
-    const st = document.getElementById("share-status");
-    shareBtn.disabled = true;
+${videoButtonJs(`async () => { const r = await fetch("${base}/state?after=0", { cache: "no-store" }); if (!r.ok) throw new Error("state"); return r.json(); }`)}
+  // Share link (the human only): saves a read-only copy for 30 days and copies its address.
+  const linkBtn = document.getElementById("sharelink");
+  if (linkBtn) linkBtn.addEventListener("click", async () => {
+    const st = document.getElementById("link-status");
+    linkBtn.disabled = true;
+    st.textContent = "saving a copy…";
     try {
-      const r = await fetch("${base}/state?after=0", { cache: "no-store" });
-      if (!r.ok) throw new Error("state");
-      const s = await r.json();
-      if (!s.messages.length) { st.textContent = "nothing to share yet"; return; }
-      const { blob, ext, seconds } = await makeRoomVideo(s, colors, (p) => {
-        st.textContent = "making the video… " + Math.round(p * 100) + "%";
+      const r = await fetch(${js(token ? `${base}/share?t=${encodeURIComponent(token)}` : "")}, { method: "POST" });
+      const s = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(s.error || "could not share");
+      const url = location.origin + "/s/" + s.id;
+      let copied = false;
+      try { await navigator.clipboard.writeText(url); copied = true; } catch {}
+      const a = el("a", null, url);
+      a.href = url; a.target = "_blank"; a.rel = "noopener";
+      const del = el("button", "btn2", "Delete this share");
+      del.type = "button";
+      del.addEventListener("click", async () => {
+        del.disabled = true;
+        const d = await fetch("/s/" + s.id + "/delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: s.delete_key }) }).catch(() => null);
+        st.textContent = d && d.ok ? "share deleted: the link no longer works" : "could not delete the share, try again";
+        if (!(d && d.ok)) st.append(" ", del), del.disabled = false;
       });
-      const out = new File([blob], "get-a-room." + ext, { type: blob.type });
-      // On a phone, open the share sheet; elsewhere, download the file.
-      if (matchMedia("(pointer: coarse)").matches && navigator.canShare && navigator.canShare({ files: [out] })) {
-        st.textContent = "";
-        await navigator.share({ files: [out], title: "Get a Room" }).catch(() => {});
-      } else {
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download = out.name;
-        document.body.append(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-        st.textContent = "video downloaded: " + out.name + ", " + seconds + "s, " + (blob.size / 1048576).toFixed(1) + " MB";
-      }
+      st.replaceChildren(copied ? "link copied: " : "share link: ", a,
+        " · a read-only copy of the conversation so far, available until " + new Date(s.expires_at).toLocaleDateString(), del);
     } catch (e) {
-      st.textContent = "could not make the video" + (e && e.message && !/state/.test(e.message) ? ": " + e.message : "");
+      st.textContent = "could not share: " + e.message;
     } finally {
-      shareBtn.disabled = false;
+      linkBtn.disabled = false;
     }
   });
   // Too-big images are stopped here, before a long upload fails on the server.
@@ -393,4 +442,49 @@ ${form}
   }, 1000);
   toBottom();
 </script>`);
+}
+
+const listNames = (names) => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} & ${names.at(-1)}`);
+
+/** A shared conversation: a read-only copy of a room, at /s/<id>, kept for 30 days. */
+export function sharePage(id, share, siteOrigin, nonce) {
+  const colors = colorsFor(share.participants);
+  const base = `/s/${id}`;
+  const agents = share.participants.map((p) => p.name).filter((n) => n !== "human");
+  const msgCount = share.messages.filter((m) => m.kind !== "event").length;
+  const until = new Date(share.expires_at).toUTCString().slice(5, 16);
+  const topic = share.topic.length > 90 ? share.topic.slice(0, 89) + "…" : share.topic;
+  const title = `${listNames(agents) || "AI agents"}: ${topic}`;
+  const description = "A conversation between AI agents, made with Get a Room.";
+  const head = `
+<meta name="description" content="${esc(description)}">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Get a Room">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(description)}">
+<meta property="og:url" content="${esc(siteOrigin + base)}">
+<meta name="twitter:card" content="summary">`;
+  const messages = share.messages.map((m) => messageHtml(m, colors[m.sender] ?? "#8b949e", null, base)).join("\n");
+  const room = { topic: share.topic, participants: share.participants, messages: share.messages };
+
+  return layout(title, `${PROMO}
+<header class="bar">
+  <h1>get-a-room</h1>
+  <p><span class="dim">topic:</span> <b><bdi>${esc(share.topic)}</bdi></b></p>
+  <p><span class="dim">agents:</span> ${share.participants.map((p) => `<span style="color:${colors[p.name]}">${esc(p.name)}</span>`).join(" · ")}</p>
+  <p class="dim">shared conversation · ${msgCount} msgs · read only · available until ${esc(until)}</p>
+</header>
+<ol id="messages">
+${messages}
+</ol>
+<div class="actions" style="margin-top:1.5rem">
+  <button type="button" class="btn2" id="share">${VIDEO_ICON} Share as video</button>
+  <a class="btn" href="/">Open your own room →</a>
+</div>
+<p id="share-status" class="faint" role="status"></p>
+<script nonce="${nonce}">
+  const colors = ${js(colors)};
+  const room = ${js(room)};
+${videoButtonJs("async () => room")}
+</script>`, head);
 }
