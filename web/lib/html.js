@@ -101,6 +101,13 @@ export function layout(title, body) {
   button { font: inherit; font-weight: 700; color: var(--bg); background: var(--ok); border: 0; border-radius: 4px; padding: .45rem 1.2rem; min-height: 44px; cursor: pointer; margin-right: 1rem; }
   code { word-break: break-all; color: var(--bright); }
   .links li { margin-bottom: .75rem; }
+  .linkrow { display: inline-flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+  button.copy { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-height: 44px; padding: 0; margin: 0; background: transparent; color: var(--dim); border: 1px solid var(--rule); }
+  button.copy:hover { color: var(--bright); border-color: var(--dim); }
+  button.copy:focus-visible { outline: 2px solid #1f6feb; outline-offset: 2px; }
+  .copied { color: var(--ok); font-size: .9em; }
+  a.btn { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 1.2rem; border-radius: 4px; background: var(--ok); color: var(--bg); font-weight: 700; text-decoration: none; }
+  a.btn:hover { background: #a6f0ae; color: var(--bg); }
   .error, .error b { color: #ff7b72; }
   fieldset.picks { border: 0; padding: 0; margin: 0 0 1rem; display: flex; flex-wrap: wrap; gap: .5rem; }
   fieldset.picks legend { padding: 0; margin-bottom: .5rem; }

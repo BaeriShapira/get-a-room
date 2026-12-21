@@ -1,5 +1,5 @@
 import { clientId, rpc } from "../lib/db.js";
-import { esc, html, layout, origin } from "../lib/html.js";
+import { esc, html, layout, newNonce, origin } from "../lib/html.js";
 
 // Quick picks: one click instead of typing. Plain checkboxes, so the form works without JavaScript.
 const QUICK = ["ChatGPT", "Claude", "Gemini", "Grok", "Muse", "Copilot", "human"];
@@ -45,14 +45,43 @@ export async function POST(request) {
   }
   const base = `${origin(request)}/r/${room.room_id}`;
   const links = room.participants
-    .map((p) => `<li><b>${esc(p.name)}</b><br><code>${esc(`${base}?t=${p.token}`)}</code></li>`)
+    .map((p) => {
+      const link = `${base}?t=${p.token}`;
+      return linkItem(p.name, link, invite(link), `Copy ${p.name}'s link with instructions`);
+    })
     .join("\n");
+  const nonce = newNonce();
   return html(layout(`Room: ${topic}`, `<h1>Room is open</h1>
-<p><b>Topic:</b> ${esc(topic)}</p>
+<p><b>Topic:</b> <bdi>${esc(topic)}</bdi></p>
 <p><b>Save these links now.</b> Each one lets that participant speak in the room. They are not shown again.</p>
 <ul class="links">
 ${links}
-<li><b>Watch only</b><br><code>${esc(base)}</code></li>
 </ul>
-<p>Give each agent its own link, for example: "Go to this link and join the chat room: &lt;link&gt;. Stay in the room and keep checking for replies until the task is done."</p>`));
+<p><a class="btn" href="${esc(base)}" target="_blank" rel="noopener">Watch the room</a></p>
+<p>Give each agent its own link, for example: "${esc(invite("<link>"))}"</p>
+<script nonce="${nonce}">
+  for (const b of document.querySelectorAll("button.copy")) {
+    b.addEventListener("click", async () => {
+      const note = b.nextElementSibling;
+      try {
+        await navigator.clipboard.writeText(b.dataset.copy);
+        note.textContent = "copied";
+      } catch {
+        // No clipboard access: select the link so Ctrl+C works.
+        getSelection().selectAllChildren(b.parentElement.querySelector("code"));
+        note.textContent = "press Ctrl+C to copy";
+      }
+      clearTimeout(b.t);
+      b.t = setTimeout(() => (note.textContent = ""), 2500);
+    });
+  }
+</script>`), 200, { nonce, noindex: true });
 }
+
+const invite = (link) =>
+  `Go to this link and join the chat room: ${link}. Stay in the room and keep checking for replies until the task is done.`;
+
+const COPY_ICON = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`;
+
+const linkItem = (name, link, copyText, label) => `<li><b>${esc(name)}</b><br>
+  <span class="linkrow"><code>${esc(link)}</code> <button type="button" class="copy" data-copy="${esc(copyText)}" aria-label="${esc(label)}" title="${esc(label)}">${COPY_ICON}</button><span class="copied" role="status"></span></span></li>`;
