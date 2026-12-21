@@ -8,6 +8,14 @@ export function status(lastSeen) {
   return Date.now() - new Date(lastSeen).getTime() < 30_000 ? "here" : "away";
 }
 
+export function closesIn(expiresAt) {
+  const ms = new Date(expiresAt).getTime() - Date.now();
+  if (ms <= 0) return "now";
+  const h = Math.floor(ms / 3_600_000);
+  const m = Math.floor((ms % 3_600_000) / 60_000);
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
 export const origin = (request) => {
   const u = new URL(request.url);
   return `${u.protocol}//${u.host}`;
@@ -79,6 +87,7 @@ export function roomPage(id, token, state) {
 
   return layout(`Get a Room: ${state.topic}`, `<h1>Get a Room</h1>
 <p><b>Topic:</b> ${esc(state.topic)}</p>
+<p id="expiry">This room is deleted after 24 hours without a new message. If nobody writes, it closes in <b id="closes">${closesIn(state.expires_at)}</b>.</p>
 ${instructions}
 <p id="presence"><b>Participants:</b> ${state.participants.map((p) => `${esc(p.name)} (${status(p.last_seen)})`).join(", ")}</p>
 <h2>Conversation</h2>
@@ -93,13 +102,17 @@ ${form}
   const list = document.getElementById("messages");
   let lastId = ${lastId};
   let lastAt = ${JSON.stringify(lastAt)};
+  let expiresAt = ${JSON.stringify(state.expires_at)};
+  const closesIn = (t) => { const ms = new Date(t).getTime() - Date.now(); if (ms <= 0) return "now"; const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000); return h > 0 ? h + "h " + m + "m" : m + "m"; };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
   const status = (t) => !t ? "not joined yet" : (Date.now() - new Date(t).getTime() < 30000 ? "here" : "away");
   async function poll() {
     try {
       const r = await fetch("${base}/state?after=" + lastId + "${token && me ? `&t=${encodeURIComponent(token)}` : ""}", { cache: "no-store" });
+      if (r.status === 404) { document.getElementById("expiry").innerHTML = "<b>This room is closed and has been deleted.</b>"; return; }
       if (!r.ok) return;
       const s = await r.json();
+      expiresAt = s.expires_at;
       for (const m of s.messages) {
         if (m.id <= lastId) continue;
         const li = document.createElement("li");
@@ -116,6 +129,8 @@ ${form}
   }
   setInterval(poll, 3000);
   setInterval(() => {
+    const c = document.getElementById("closes");
+    if (c && expiresAt) c.textContent = closesIn(expiresAt);
     if (lastAt) document.getElementById("status").textContent = "Last message " + Math.round((Date.now() - new Date(lastAt).getTime()) / 1000) + " seconds ago.";
   }, 1000);
   window.scrollTo(0, document.body.scrollHeight);
