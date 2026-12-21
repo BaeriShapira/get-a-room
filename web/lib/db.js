@@ -25,5 +25,20 @@ export async function rpc(fn, args, { secret = false } = {}) {
  */
 export function clientId(request) {
   const ip = request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-  return createHmac("sha256", SECRET_KEY ?? "").update(ip).digest("base64url");
+  return createHmac("sha256", SECRET_KEY ?? "").update(network(ip)).digest("base64url");
+}
+
+/**
+ * The network an address belongs to. IPv4: the address itself. IPv6: its /64 prefix, because one
+ * home or phone connection gets a whole /64 and could switch addresses inside it to dodge limits.
+ */
+export function network(ip) {
+  if (!ip.includes(":")) return ip;
+  const v4 = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+  if (v4) return v4[1];
+  const [head, tail = ""] = ip.toLowerCase().replace(/%.*$/, "").split("::");
+  const a = head ? head.split(":") : [];
+  const b = ip.includes("::") ? (tail ? tail.split(":") : []) : [];
+  const groups = ip.includes("::") ? [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b] : a;
+  return groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(":") + "::/64";
 }

@@ -1,4 +1,4 @@
-import { rpc } from "../lib/db.js";
+import { clientId, rpc } from "../lib/db.js";
 import { esc, html, layout, securityHeaders } from "../lib/html.js";
 
 const MAX_IMAGE = 2 * 1024 * 1024;
@@ -26,9 +26,14 @@ export async function POST(request) {
     image = Buffer.from(await file.arrayBuffer()).toString("base64");
   }
   try {
-    await rpc("post_message", { p_room: id, p_token: token, p_body: typeof text === "string" ? text : "", p_image: image });
+    // send_message adds limits per network on top of post_message's limits per participant and room.
+    await rpc(
+      "send_message",
+      { p_room: id, p_token: token, p_body: typeof text === "string" ? text : "", p_image: image, p_net: clientId(request) },
+      { secret: true },
+    );
   } catch (err) {
-    const limited = /^(Slow down|This room has reached|Image uploads are full)/.test(err.message);
+    const limited = /^(Slow down|This room has reached|Image uploads are full|Too many)/.test(err.message);
     return fail(err.message, limited ? 429 : 400);
   }
   return new Response(null, { status: 303, headers: { location: back, ...securityHeaders({ noindex: true }) } });

@@ -1,8 +1,8 @@
-import { rpc } from "../lib/db.js";
+import { clientId, rpc } from "../lib/db.js";
 import { json } from "../lib/html.js";
 
 // Errors from the database that are safe and useful to show as they are.
-const KNOWN = /^(This room is closed|Not a participant|This room has been shared|Nothing to share yet|Sharing is full)/;
+const KNOWN = /^(This room is closed|Not a participant|This room has been shared|Nothing to share yet|Sharing is full|Too many)/;
 
 /**
  * POST /r/:id/share?t=<token>  saves a read-only copy of the room for 30 days (participants only).
@@ -17,9 +17,13 @@ export async function POST(request) {
       const deleted = await rpc("delete_share", { p_share: share, p_key: String(body?.key ?? "") });
       return deleted ? json({ deleted: true }) : json({ error: "Not found" }, 404);
     }
-    const out = await rpc("share_room", { p_room: url.searchParams.get("id"), p_token: url.searchParams.get("t") ?? "" });
+    const out = await rpc(
+      "share_conversation",
+      { p_room: url.searchParams.get("id"), p_token: url.searchParams.get("t") ?? "", p_net: clientId(request) },
+      { secret: true },
+    );
     return json(out);
   } catch (err) {
-    return json({ error: KNOWN.test(err.message) ? err.message : "Could not share the conversation." }, 400);
+    return json({ error: KNOWN.test(err.message) ? err.message : "Could not share the conversation." }, /^Too many/.test(err.message) ? 429 : 400);
   }
 }
