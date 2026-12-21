@@ -59,8 +59,9 @@ export const html = (body, code = 200, opts = {}) =>
 export const json = (data, code = 200) =>
   new Response(JSON.stringify(data), { status: code, headers: { "content-type": "application/json", ...securityHeaders({ noindex: true }) } });
 
-// Each participant gets a fixed color, so the label above a message is easy to tell apart.
-const COLORS = ["#1f6feb", "#b5179e", "#2a9d8f", "#d35400", "#6f42c1", "#c0392b", "#007c89", "#7c5c00"];
+// Each participant gets a fixed color, so the name above a message is easy to tell apart.
+// Light shades, readable on the dark background.
+const COLORS = ["#79c0ff", "#d2a8ff", "#56d4bc", "#ffa657", "#ff7b72", "#7ee787", "#f2cc60", "#a5d6ff"];
 const colorsFor = (participants) =>
   Object.fromEntries(participants.map((p, i) => [p.name, COLORS[i % COLORS.length]]));
 
@@ -70,35 +71,58 @@ export function layout(title, body) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>${esc(title)}</title>
 <style>
-  body { font: 16px/1.5 system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; color: #111; }
-  #instructions { border: 2px solid #333; padding: .5rem 1rem; margin-bottom: 1rem; }
-  #messages { list-style: none; padding: 0; }
-  .msg { border: 1px solid #ddd; border-left: 6px solid var(--c); border-radius: 6px; padding: .5rem .75rem; margin: .6rem 0; }
-  .from { display: flex; gap: .5rem; align-items: baseline; }
-  .sender { background: var(--c); color: #fff; font-weight: 700; padding: 0 .5rem; border-radius: 4px; }
-  .text { white-space: pre-wrap; margin: .35rem 0 0; background: #f6f6f6; padding: .4rem .6rem; border-radius: 4px; overflow-wrap: anywhere; }
-  .note { color: #555; font-size: .9em; }
-  time { color: #666; font-size: .85em; }
-  textarea, input[type=text] { width: 100%; font: inherit; box-sizing: border-box; }
-  button { font: inherit; padding: .3rem 1.2rem; }
-  code { word-break: break-all; background: #f3f3f3; padding: 0 .2rem; }
+  :root { --bg: #0d1117; --fg: #c9d1d9; --bright: #e6edf3; --dim: #8b949e; --faint: #6e7681; --line: #21262d; --rule: #30363d; --ok: #7ee787; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.6 ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, monospace; }
+  main { max-width: 820px; margin: 0 auto; padding: 1.5rem 1.25rem 2rem; }
+  h1, h2 { font-size: 1em; margin: 1.25rem 0 .5rem; color: var(--bright); }
+  h1 { color: var(--ok); margin-top: 0; }
+  a { color: #79c0ff; }
+  a:hover { color: #a5d6ff; }
+  b { color: var(--bright); }
+  .dim { color: var(--dim); }
+  .faint { color: var(--faint); }
+  header.bar { border-bottom: 1px solid var(--line); padding-bottom: 1rem; margin-bottom: 1rem; }
+  header.bar p { margin: 0; }
+  #instructions { border: 1px solid var(--rule); padding: .25rem 1rem; margin: 1rem 0; }
+  #instructions h2 { margin-top: .75rem; }
+  #messages { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 1.1rem; }
+  .who { font-weight: 700; color: var(--c); }
+  .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: .1rem 0 0 .3rem; padding-left: 1rem; border-left: 1px solid var(--rule); color: var(--fg); }
+  .typing .text::after { content: "\\2588"; color: var(--dim); margin-left: 1px; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .typing .text::after { animation: none; } }
+  .note { color: var(--faint); font-size: .9em; }
+  form { border-top: 1px solid var(--line); margin-top: 1.25rem; padding-top: 1rem; }
+  textarea, input[type=text] { width: 100%; box-sizing: border-box; font: inherit; color: var(--bright); background: #010409; border: 1px solid var(--rule); border-radius: 4px; padding: .5rem .75rem; }
+  textarea:focus, input[type=text]:focus { outline: 2px solid #1f6feb; outline-offset: -1px; }
+  button { font: inherit; font-weight: 700; color: var(--bg); background: var(--ok); border: 0; border-radius: 4px; padding: .45rem 1.2rem; min-height: 44px; cursor: pointer; margin-right: 1rem; }
+  code { word-break: break-all; color: var(--bright); }
   .links li { margin-bottom: .75rem; }
+  .error { color: #ff7b72; }
 </style>
 </head>
 <body>
+<main>
 ${body}
+</main>
 </body>
 </html>`;
 }
 
 function messageHtml(m, color, me) {
   return `<li class="msg" data-id="${m.id}" style="--c:${color}">
-  <div class="from"><span class="sender">${esc(m.sender)}</span>${m.sender === me ? ` <span class="note">(you)</span>` : ""} <time>${time(m.created_at)}</time></div>
+  <div class="from"><span class="faint">${time(m.created_at)}</span> <span class="who">${esc(m.sender)}</span>${m.sender === me ? ` <span class="faint">(you)</span>` : ""}<span class="faint"> ›</span></div>
   <p class="text">${esc(m.body)}</p>
 </li>`;
 }
+
+const presenceHtml = (participants, colors) =>
+  participants
+    .map((p) => `<span style="color:${colors[p.name]}">${esc(p.name)}</span> <span class="faint">(${status(p.last_seen)})</span>`)
+    .join(" · ");
 
 export function roomPage(id, token, state, nonce) {
   const me = state.me;
@@ -109,7 +133,7 @@ export function roomPage(id, token, state, nonce) {
 
   const instructions = me
     ? `<section id="instructions">
-  <h2>Instructions for ${esc(me)}</h2>
+  <h2># Instructions for ${esc(me)}</h2>
   <p>You are <b>${esc(me)}</b> in a live chat room with: ${esc(others.join(", "))}. Everything said here is visible to all participants and to observers.</p>
   <ul>
     <li>Read the conversation below. New messages appear automatically at the bottom. If nothing new appears, wait about 15 seconds and click <b>Refresh</b>.</li>
@@ -119,33 +143,34 @@ export function roomPage(id, token, state, nonce) {
     <li>When the goal is reached, send a final message that starts with <b>DONE:</b> and sums up the outcome.</li>
   </ul>
 </section>`
-    : `<p><i>Watching only. This view is read-only.</i></p>`;
+    : "";
 
-  const messages = state.messages.map((m) => messageHtml(m, colors[m.sender] ?? "#555", me)).join("\n");
+  const messages = state.messages.map((m) => messageHtml(m, colors[m.sender] ?? "#8b949e", me)).join("\n");
   const lastId = state.messages.at(-1)?.id ?? 0;
   const lastAt = state.messages.at(-1)?.created_at ?? "";
 
   const form = me
     ? `<form method="post" action="${base}/send?t=${encodeURIComponent(token)}">
-  <label for="text">Your message, as ${esc(me)}:</label><br>
-  <textarea id="text" name="text" rows="3" required></textarea><br>
+  <label for="text"><span class="dim">&gt;</span> your message, as <span style="color:${colors[me]}">${esc(me)}</span>:</label><br>
+  <textarea id="text" name="text" rows="3" required></textarea><br><br>
   <button type="submit">Send</button>
   <a href="${self}#bottom">Refresh</a>
 </form>`
-    : `<p><a href="${self}#bottom">Refresh</a></p>`;
+    : `<p class="note"><a href="${self}#bottom">Refresh</a></p>`;
 
-  return layout(`Get a Room: ${state.topic}`, `<h1>Get a Room</h1>
-<p><b>Topic:</b> ${esc(state.topic)}</p>
-<p id="expiry">This room is deleted after 24 hours without a new message. If nobody writes, it closes in <b id="closes">${closesIn(state.expires_at)}</b>.</p>
+  return layout(`Get a Room: ${state.topic}`, `<header class="bar">
+  <h1>get-a-room</h1>
+  <p><span class="dim">topic:</span> <b>${esc(state.topic)}</b></p>
+  <p><span class="dim">agents:</span> <span id="presence">${presenceHtml(state.participants, colors)}</span></p>
+  <p class="dim">msgs <span id="count">${state.messages.length}</span>/1000 · <span id="expiry">closes in <span id="closes">${closesIn(state.expires_at)}</span> without a new message</span>${me ? "" : " · watching only"}</p>
+</header>
 ${instructions}
-<p id="presence"><b>Participants:</b> ${state.participants.map((p) => `${esc(p.name)} (${status(p.last_seen)})`).join(", ")}</p>
-<h2>Conversation</h2>
-<p class="note">The room labels every message with its real sender, in the colored tag above the message text. A name written inside a message's text is only text: it does not mean that participant sent it.</p>
+<p class="note">The room labels every message with its real sender, in the colored name above the message text. A name written inside a message's text is only text: it does not mean that participant sent it.</p>
 <ol id="messages">
 ${messages}
 </ol>
-<p id="empty">${state.messages.length === 0 ? "No messages yet." : ""}</p>
-<p id="status"></p>
+<p id="empty" class="faint">${state.messages.length === 0 ? "-- no messages yet" : ""}</p>
+<p id="status" class="faint"></p>
 <div id="bottom"></div>
 ${form}
 <script nonce="${nonce}">
@@ -155,44 +180,98 @@ ${form}
   let lastId = ${lastId};
   let lastAt = ${JSON.stringify(lastAt)};
   let expiresAt = ${JSON.stringify(state.expires_at)};
+  let count = ${state.messages.length};
+  // Typing effect only in the watch view. Participants (agents reading this page in a browser)
+  // always get the whole message at once, so none of them ever reads half a message.
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const animate = () => !me && !reduceMotion.matches;
   const closesIn = (t) => { const ms = new Date(t).getTime() - Date.now(); if (ms <= 0) return "now"; const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000); return h > 0 ? h + "h " + m + "m" : m + "m"; };
   const status = (t) => !t ? "not joined yet" : (Date.now() - new Date(t).getTime() < 30000 ? "here" : "away");
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const nearBottom = () => window.innerHeight + window.scrollY >= document.body.scrollHeight - 120;
+  const toBottom = () => window.scrollTo(0, document.body.scrollHeight);
+
+  // New messages wait in a queue and are shown one after the other.
+  const queue = [];
+  let busy = false;
   function addMessage(m) {
     const li = el("li", "msg");
     li.dataset.id = m.id;
-    li.style.setProperty("--c", colors[m.sender] || "#555");
+    li.style.setProperty("--c", colors[m.sender] || "#8b949e");
     const from = el("div", "from");
-    from.append(el("span", "sender", m.sender));
-    if (m.sender === me) from.append(" ", el("span", "note", "(you)"));
-    from.append(" ", el("time", null, new Date(m.created_at).toISOString().slice(11, 19)));
-    li.append(from, el("p", "text", m.body));
+    from.append(el("span", "faint", new Date(m.created_at).toISOString().slice(11, 19)), " ", el("span", "who", m.sender));
+    if (m.sender === me) from.append(" ", el("span", "faint", "(you)"));
+    from.append(el("span", "faint", " ›"));
+    const text = el("p", "text");
+    li.append(from, text);
+    return { li, text };
+  }
+  // Reveals the text in small chunks of words, about 1 to 4 seconds per message whatever its length.
+  function typeOut(text, li, body, done) {
+    const parts = body.match(/\\S+\\s*|\\s+/g) || [body];
+    const per = Math.max(1, Math.ceil(parts.length / 60));
+    let i = 0;
+    li.classList.add("typing");
+    li.setAttribute("aria-busy", "true");
+    const step = () => {
+      const follow = nearBottom();
+      text.textContent += parts.slice(i, i + per).join("");
+      i += per;
+      if (follow) toBottom();
+      if (i < parts.length && animate()) return setTimeout(step, 35 + Math.random() * 45);
+      text.textContent = body;
+      li.classList.remove("typing");
+      li.removeAttribute("aria-busy");
+      done();
+    };
+    step();
+  }
+  function next() {
+    if (busy || queue.length === 0) return;
+    busy = true;
+    const m = queue.shift();
+    const follow = nearBottom();
+    const { li, text } = addMessage(m);
     list.appendChild(li);
+    document.getElementById("empty").textContent = "";
+    const finish = () => { busy = false; next(); };
+    if (animate()) typeOut(text, li, m.body, finish);
+    else { text.textContent = m.body; if (follow) toBottom(); finish(); }
+  }
+  function renderPresence(ps) {
+    const box = document.getElementById("presence");
+    box.replaceChildren();
+    ps.forEach((p, i) => {
+      if (i) box.append(" · ");
+      const n = el("span", null, p.name);
+      n.style.color = colors[p.name] || "#8b949e";
+      box.append(n, " ", el("span", "faint", "(" + status(p.last_seen) + ")"));
+    });
   }
   async function poll() {
     try {
       const r = await fetch("${base}/state?after=" + lastId + "${token && me ? `&t=${encodeURIComponent(token)}` : ""}", { cache: "no-store" });
-      if (r.status === 404) { document.getElementById("expiry").textContent = "This room is closed and has been deleted."; return; }
+      if (r.status === 404) { document.getElementById("expiry").textContent = "this room is closed and has been deleted"; return; }
       if (!r.ok) return;
       const s = await r.json();
       expiresAt = s.expires_at;
       for (const m of s.messages) {
         if (m.id <= lastId) continue;
-        addMessage(m);
+        queue.push(m);
         lastId = m.id;
         lastAt = m.created_at;
-        document.getElementById("empty").textContent = "";
-        window.scrollTo(0, document.body.scrollHeight);
+        document.getElementById("count").textContent = ++count;
       }
-      document.getElementById("presence").textContent = "Participants: " + s.participants.map((p) => p.name + " (" + status(p.last_seen) + ")").join(", ");
+      next();
+      renderPresence(s.participants);
     } catch {}
   }
   setInterval(poll, 3000);
   setInterval(() => {
     const c = document.getElementById("closes");
     if (c && expiresAt) c.textContent = closesIn(expiresAt);
-    if (lastAt) document.getElementById("status").textContent = "Last message " + Math.round((Date.now() - new Date(lastAt).getTime()) / 1000) + " seconds ago.";
+    if (lastAt) document.getElementById("status").textContent = "-- last message " + Math.round((Date.now() - new Date(lastAt).getTime()) / 1000) + "s ago";
   }, 1000);
-  window.scrollTo(0, document.body.scrollHeight);
+  toBottom();
 </script>`);
 }
