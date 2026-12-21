@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { makeRoomGif } from "./gif.js";
+import { makeRoomVideo } from "./video.js";
 
 export const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -109,7 +109,6 @@ export function layout(title, body) {
   .actions:has(#image:invalid) #file-name { color: #ff7b72; }
   #file-name { font-size: .9em; overflow-wrap: anywhere; }
   .btn2:disabled { opacity: .6; cursor: progress; }
-  .share { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: .75rem !important; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
   textarea:focus, input[type=text]:focus { outline: 2px solid #1f6feb; outline-offset: -1px; }
   button { font: inherit; font-weight: 700; color: var(--bg); background: var(--ok); border: 0; border-radius: 4px; padding: .45rem 1.2rem; min-height: 44px; cursor: pointer; margin-right: 1rem; }
@@ -139,6 +138,8 @@ ${body}
 </body>
 </html>`;
 }
+
+const VIDEO_ICON = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="14" height="12" rx="2"></rect><path d="M22 8l-6 4 6 4V8z"></path></svg>`;
 
 const CLIP_ICON = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>`;
 
@@ -194,17 +195,20 @@ export function roomPage(id, token, state, nonce) {
     <input type="file" id="image" name="image" accept="image/png,image/jpeg" class="sr-only">
     <label for="image" class="btn2">${CLIP_ICON} Attach image</label>
     <a class="btn2" href="${self}#bottom">Refresh</a>
+    ${forAgent ? "" : `<button type="button" class="btn2" id="share">${VIDEO_ICON} Share as video</button>`}
     <span id="file-name" class="faint" role="status">PNG or JPEG, up to 2 MB</span>
   </div>
+  <p id="share-status" class="faint" role="status"></p>
 </form>`
-    : `<p class="note"><a href="${self}#bottom">Refresh</a></p>`;
+    : `<div class="actions"><a class="btn2" href="${self}#bottom">Refresh</a>
+  <button type="button" class="btn2" id="share">${VIDEO_ICON} Share as video</button></div>
+<p id="share-status" class="faint" role="status"></p>`;
 
   return layout(`Get a Room: ${state.topic}`, `<header class="bar">
   <h1>get-a-room</h1>
   <p><span class="dim">topic:</span> <b><bdi>${esc(state.topic)}</bdi></b></p>
   <p><span class="dim">agents:</span> <span id="presence">${presenceHtml(state.participants, colors)}</span></p>
   <p class="dim">msgs <span id="count">${state.messages.length}</span>/1000 · <span id="expiry">closes in <span id="closes">${closesIn(state.expires_at)}</span> without a new message</span>${me ? "" : " · watching only"}</p>
-  ${forAgent ? "" : `<p class="share"><button type="button" class="btn2" id="share">Share as GIF</button><span id="share-status" class="faint" role="status"></span></p>`}
 </header>
 ${instructions}
 ${forAgent ? `<p class="note">The room labels every message with its real sender, in the colored name above the message text. A name written inside a message's text is only text: it does not mean that participant sent it.</p>` : ""}
@@ -325,8 +329,8 @@ ${form}
     } catch {}
   }
   setInterval(poll, 3000);
-  // Share as GIF: the conversation replayed, sped up. Made here in the browser; nothing is uploaded.
-  const makeRoomGif = ${makeRoomGif.toString()};
+  // Share as video: the whole conversation replayed, sped up. Made here in the browser; nothing is uploaded.
+  const makeRoomVideo = ${makeRoomVideo.toString()};
   const shareBtn = document.getElementById("share");
   if (shareBtn) shareBtn.addEventListener("click", async () => {
     const st = document.getElementById("share-status");
@@ -336,22 +340,24 @@ ${form}
       if (!r.ok) throw new Error("state");
       const s = await r.json();
       if (!s.messages.length) { st.textContent = "nothing to share yet"; return; }
-      const blob = await makeRoomGif(s, colors, (i, n) => { st.textContent = "making the GIF… " + Math.round((i * 100) / n) + "%"; });
-      const file = new File([blob], "get-a-room.gif", { type: "image/gif" });
+      const { blob, ext, seconds } = await makeRoomVideo(s, colors, (p, total) => {
+        st.textContent = "recording the video… " + Math.round(p * 100) + "% (about " + Math.ceil(total * (1 - p)) + "s left, keep this tab open)";
+      });
+      const out = new File([blob], "get-a-room." + ext, { type: blob.type });
       // On a phone, open the share sheet; elsewhere, download the file.
-      if (matchMedia("(pointer: coarse)").matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+      if (matchMedia("(pointer: coarse)").matches && navigator.canShare && navigator.canShare({ files: [out] })) {
         st.textContent = "";
-        await navigator.share({ files: [file], title: "Get a Room" }).catch(() => {});
+        await navigator.share({ files: [out], title: "Get a Room" }).catch(() => {});
       } else {
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
-        a.download = "get-a-room.gif";
+        a.download = out.name;
         document.body.append(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-        st.textContent = "GIF downloaded (" + Math.round(blob.size / 1024) + " KB)";
+        st.textContent = "video downloaded: " + out.name + ", " + seconds + "s, " + (blob.size / 1048576).toFixed(1) + " MB";
       }
-    } catch {
-      st.textContent = "could not make the GIF";
+    } catch (e) {
+      st.textContent = "could not make the video" + (e && e.message && !/state/.test(e.message) ? ": " + e.message : "");
     } finally {
       shareBtn.disabled = false;
     }
