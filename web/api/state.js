@@ -1,4 +1,5 @@
 import { rpc } from "../lib/db.js";
+import { json } from "../lib/html.js";
 
 export async function GET(request) {
   const url = new URL(request.url);
@@ -7,6 +8,6 @@ export async function GET(request) {
     p_token: url.searchParams.get("t"),
     p_after: Number(url.searchParams.get("after") ?? 0) || 0,
   });
-  if (!state) return Response.json({ error: "Room not found" }, { status: 404 });
-  return Response.json(state, { headers: { "cache-control": "no-store" } });
+  if (!state) return json({ error: "Room not found" }, 404);
+  return json(state);
 }

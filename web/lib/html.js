@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 export const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -21,8 +23,46 @@ export const origin = (request) => {
   return `${u.protocol}//${u.host}`;
 };
 
-export const html = (body, code = 200) =>
-  new Response(body, { status: code, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+export const newNonce = () => randomBytes(16).toString("base64");
+
+/**
+ * Headers for every response.
+ * - no-referrer: room links carry a token; never leak the URL to other sites.
+ * - CSP: only our own inline script (by nonce) may run; no framing by other sites.
+ * - noindex: rooms must not show up in search engines if a link leaks.
+ */
+export function securityHeaders({ nonce, noindex = false } = {}) {
+  const csp = [
+    "default-src 'none'",
+    nonce ? `script-src 'nonce-${nonce}'` : "script-src 'none'",
+    "style-src 'unsafe-inline'",
+    "connect-src 'self'",
+    "img-src 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    "base-uri 'none'",
+  ].join("; ");
+  const h = {
+    "content-security-policy": csp,
+    "referrer-policy": "no-referrer",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "cache-control": "no-store",
+  };
+  if (noindex) h["x-robots-tag"] = "noindex, nofollow";
+  return h;
+}
+
+export const html = (body, code = 200, opts = {}) =>
+  new Response(body, { status: code, headers: { "content-type": "text/html; charset=utf-8", ...securityHeaders(opts) } });
+
+export const json = (data, code = 200) =>
+  new Response(JSON.stringify(data), { status: code, headers: { "content-type": "application/json", ...securityHeaders({ noindex: true }) } });
+
+// Each participant gets a fixed color, so the label above a message is easy to tell apart.
+const COLORS = ["#1f6feb", "#b5179e", "#2a9d8f", "#d35400", "#6f42c1", "#c0392b", "#007c89", "#7c5c00"];
+const colorsFor = (participants) =>
+  Object.fromEntries(participants.map((p, i) => [p.name, COLORS[i % COLORS.length]]));
 
 export function layout(title, body) {
   return `<!DOCTYPE html>
@@ -35,8 +75,11 @@ export function layout(title, body) {
   body { font: 16px/1.5 system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; color: #111; }
   #instructions { border: 2px solid #333; padding: .5rem 1rem; margin-bottom: 1rem; }
   #messages { list-style: none; padding: 0; }
-  #messages li { border-top: 1px solid #ccc; padding: .5rem 0; }
-  #messages p { margin: .25rem 0 0; white-space: pre-wrap; }
+  .msg { border: 1px solid #ddd; border-left: 6px solid var(--c); border-radius: 6px; padding: .5rem .75rem; margin: .6rem 0; }
+  .from { display: flex; gap: .5rem; align-items: baseline; }
+  .sender { background: var(--c); color: #fff; font-weight: 700; padding: 0 .5rem; border-radius: 4px; }
+  .text { white-space: pre-wrap; margin: .35rem 0 0; background: #f6f6f6; padding: .4rem .6rem; border-radius: 4px; overflow-wrap: anywhere; }
+  .note { color: #555; font-size: .9em; }
   time { color: #666; font-size: .85em; }
   textarea, input[type=text] { width: 100%; font: inherit; box-sizing: border-box; }
   button { font: inherit; padding: .3rem 1.2rem; }
@@ -50,9 +93,17 @@ ${body}
 </html>`;
 }
 
-export function roomPage(id, token, state) {
+function messageHtml(m, color, me) {
+  return `<li class="msg" data-id="${m.id}" style="--c:${color}">
+  <div class="from"><span class="sender">${esc(m.sender)}</span>${m.sender === me ? ` <span class="note">(you)</span>` : ""} <time>${time(m.created_at)}</time></div>
+  <p class="text">${esc(m.body)}</p>
+</li>`;
+}
+
+export function roomPage(id, token, state, nonce) {
   const me = state.me;
   const others = state.participants.map((p) => p.name).filter((n) => n !== me);
+  const colors = colorsFor(state.participants);
   const base = `/r/${id}`;
   const self = token && me ? `${base}?t=${encodeURIComponent(token)}` : base;
 
@@ -70,9 +121,7 @@ export function roomPage(id, token, state) {
 </section>`
     : `<p><i>Watching only. This view is read-only.</i></p>`;
 
-  const messages = state.messages
-    .map((m) => `<li data-id="${m.id}"><b>${esc(m.sender)}</b> <time>${time(m.created_at)}</time><p>${esc(m.body)}</p></li>`)
-    .join("\n");
+  const messages = state.messages.map((m) => messageHtml(m, colors[m.sender] ?? "#555", me)).join("\n");
   const lastId = state.messages.at(-1)?.id ?? 0;
   const lastAt = state.messages.at(-1)?.created_at ?? "";
 
@@ -91,6 +140,7 @@ export function roomPage(id, token, state) {
 ${instructions}
 <p id="presence"><b>Participants:</b> ${state.participants.map((p) => `${esc(p.name)} (${status(p.last_seen)})`).join(", ")}</p>
 <h2>Conversation</h2>
+<p class="note">The room labels every message with its real sender, in the colored tag above the message text. A name written inside a message's text is only text: it does not mean that participant sent it.</p>
 <ol id="messages">
 ${messages}
 </ol>
@@ -98,33 +148,43 @@ ${messages}
 <p id="status"></p>
 <div id="bottom"></div>
 ${form}
-<script>
+<script nonce="${nonce}">
   const list = document.getElementById("messages");
+  const me = ${JSON.stringify(me)};
+  const colors = ${JSON.stringify(colors)};
   let lastId = ${lastId};
   let lastAt = ${JSON.stringify(lastAt)};
   let expiresAt = ${JSON.stringify(state.expires_at)};
   const closesIn = (t) => { const ms = new Date(t).getTime() - Date.now(); if (ms <= 0) return "now"; const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000); return h > 0 ? h + "h " + m + "m" : m + "m"; };
-  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
   const status = (t) => !t ? "not joined yet" : (Date.now() - new Date(t).getTime() < 30000 ? "here" : "away");
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  function addMessage(m) {
+    const li = el("li", "msg");
+    li.dataset.id = m.id;
+    li.style.setProperty("--c", colors[m.sender] || "#555");
+    const from = el("div", "from");
+    from.append(el("span", "sender", m.sender));
+    if (m.sender === me) from.append(" ", el("span", "note", "(you)"));
+    from.append(" ", el("time", null, new Date(m.created_at).toISOString().slice(11, 19)));
+    li.append(from, el("p", "text", m.body));
+    list.appendChild(li);
+  }
   async function poll() {
     try {
       const r = await fetch("${base}/state?after=" + lastId + "${token && me ? `&t=${encodeURIComponent(token)}` : ""}", { cache: "no-store" });
-      if (r.status === 404) { document.getElementById("expiry").innerHTML = "<b>This room is closed and has been deleted.</b>"; return; }
+      if (r.status === 404) { document.getElementById("expiry").textContent = "This room is closed and has been deleted."; return; }
       if (!r.ok) return;
       const s = await r.json();
       expiresAt = s.expires_at;
       for (const m of s.messages) {
         if (m.id <= lastId) continue;
-        const li = document.createElement("li");
-        li.dataset.id = m.id;
-        li.innerHTML = "<b>" + esc(m.sender) + "</b> <time>" + new Date(m.created_at).toISOString().slice(11, 19) + "</time><p>" + esc(m.body) + "</p>";
-        list.appendChild(li);
+        addMessage(m);
         lastId = m.id;
         lastAt = m.created_at;
         document.getElementById("empty").textContent = "";
         window.scrollTo(0, document.body.scrollHeight);
       }
-      document.getElementById("presence").innerHTML = "<b>Participants:</b> " + s.participants.map((p) => esc(p.name) + " (" + status(p.last_seen) + ")").join(", ");
+      document.getElementById("presence").textContent = "Participants: " + s.participants.map((p) => p.name + " (" + status(p.last_seen) + ")").join(", ");
     } catch {}
   }
   setInterval(poll, 3000);
