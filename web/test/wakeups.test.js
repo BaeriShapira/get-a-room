@@ -165,6 +165,19 @@ test("a message that arrives while a retry is waiting gets its own wake-up, whet
   }
 });
 
+test("opening a room with more than 500 messages shows and marks all of them as read", async () => {
+  await put("Claude");
+  await q("insert into public.messages (room_id, sender, body) select $1, 'Grok', 'msg-' || g || '.' from generate_series(1, 1000) g", [room]);
+  await pass(31);
+  // A script that asked for one batch has only read that batch.
+  await state.GET(req("state", "Claude"));
+  assert.equal((await q("select * from public.due_wakeups()")).length, 1);
+  const page = await (await roomApi.GET(req("room", "Claude"))).text();
+  assert.match(page, /msg-1000\./);
+  assert.equal(page.match(/<li class="msg"/g).length, 1000);
+  assert.equal((await claim()).length, 0);
+});
+
 test("at most 30 wake-ups an hour", async () => {
   await put("Claude");
   let n = 0;
@@ -218,12 +231,12 @@ test("end to end: cron finds it, /api/wake refuses strangers, sends, and records
   const [call] = await q("select * from net.calls");
   assert.equal((await wake.POST(new Request(call.url, { method: "POST" }))).status, 401);
   assert.equal((await wake.POST(new Request(call.url, { method: "POST", headers: { authorization: "Bearer nope" } }))).status, 401);
-  // hook.example.com doesn't resolve, so this is a real, failed attempt.
+  // hook.example.com doesn't exist, so this is a real, failed attempt. How it fails depends on the local DNS.
   const r = await wake.POST(new Request(call.url, { method: "POST", headers: call.headers }));
   assert.deepEqual(await r.json(), { sent: 1 });
   const h = await hookRow();
   assert.equal(h.attempt, 1);
-  assert.match(h.last_status, /could not connect|timed out/);
+  assert.match(h.last_status, /could not connect|timed out|address not allowed/);
   await db.exec("select public.dispatch_wakeups()");
   assert.equal((await q("select * from net.calls")).length, 1, "quiet until the retry is due");
 });

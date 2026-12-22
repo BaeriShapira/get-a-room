@@ -215,7 +215,7 @@ language sql volatile security definer set search_path = '' as $$
       last_status = left(p_status, 100),
       last_woken_id = case when p_ok or attempt >= 3 then pending_id else last_woken_id end,
       failures = case when p_ok then 0 when attempt >= 3 then failures + 1 else failures end,
-      disabled_at = case when not p_ok and attempt >= 3 and failures + 1 >= 3 then now() end,
+      disabled_at = case when p_ok then null when attempt >= 3 and failures + 1 >= 3 then now() else disabled_at end,
       next_try_at = case when p_ok or attempt >= 3 then null
                          when attempt = 1 then now() + interval '1 minute' else now() + interval '5 minutes' end,
       delivery_id = case when p_ok or attempt >= 3 then null else delivery_id end,

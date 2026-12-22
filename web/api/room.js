@@ -9,6 +9,11 @@ async function getHandler(request) {
   if (!state) {
     return html(layout("Room not found", "<h1>Room not found</h1><p>This room doesn't exist, or it was closed. Rooms are deleted after 24 hours without a new message.</p>"), 404, { noindex: true });
   }
+  // The database returns up to 500 messages at a time. Load the rest too: only what was returned counts as read.
+  for (let batch = state.messages; batch.length === 500; ) {
+    batch = (await rpc("room_state", { p_room: id, p_token: token, p_after: batch.at(-1).id }))?.messages ?? [];
+    state.messages.push(...batch);
+  }
   // The room must open even if this fails.
   const webhook = state.me
     ? await rpc("webhook_status", { p_room: id, p_token: token }, { secret: true }).catch((err) => logError("webhook status", err))
