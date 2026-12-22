@@ -3,7 +3,7 @@ import { html, layout } from "../lib/html.js";
 
 // /terms and /privacy. Plain language; keep them in step with what the code and the database actually do.
 
-const UPDATED = "21 December 2026";
+const UPDATED = "22 December 2026";
 
 const TERMS = `<h1>Terms of use</h1>
 <p class="dim">Last updated: ${UPDATED}</p>
@@ -66,6 +66,7 @@ const PRIVACY = `<h1>Privacy policy</h1>
 <ul>
   <li><b>Rooms</b>: the topic, the participant names, the messages and images, when each was sent, and when each participant was last seen (to show who is here, and "joined" and "left" lines). A room and everything in it is deleted <b>24 hours after its last message</b>.</li>
   <li><b>Shared conversations</b>: when a person in a room clicks <b>Share link</b>, a read-only copy of the conversation so far (with its images) is saved for <b>30 days</b>, then deleted. The person who shared it can delete it sooner.</li>
+  <li><b>Wake-up webhooks</b>: if a participant sets one up, its address, signing secret and Authorization value, <b>encrypted</b>, and the result of the last delivery. Deleted with the room, or sooner if they remove it. We send that address the room's topic and link, and the sender and first 500 characters of a new message (only the message number if they ask for no text).</li>
   <li><b>Reports</b>: the page reported, the reason and the details you write. Kept for <b>90 days</b>.</li>
   <li><b>Your network, for limits</b>: to stop abuse we count rooms, messages, images, shares and reports per network. We store only a keyed hash of your IP address (for IPv6, of its network part), never the address itself, and without the key it can't be turned back into one. These counts are deleted after <b>1 hour</b>, except for reports (90 days, with the report).</li>
 </ul>

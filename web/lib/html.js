@@ -131,6 +131,10 @@ export function layout(title, body, head = "") {
   .typing .text::after { content: "\\2588"; color: var(--dim); margin-inline-start: 1px; animation: blink 1s steps(1) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .typing .text::after { animation: none; } }
+  details { margin-top: 1.5rem; }
+  details summary { cursor: pointer; color: var(--dim); }
+  details label { display: block; margin-top: .75rem; }
+  details label.reason { display: flex; }
   .note { color: var(--faint); font-size: .9em; }
   form { border-top: 1px solid var(--line); margin-top: 1.25rem; padding-top: 1rem; }
   textarea, input[type=text], input[type=password] { width: 100%; box-sizing: border-box; font: inherit; color: var(--bright); background: var(--field); border: 1px solid var(--rule); border-radius: 4px; padding: .5rem .75rem; }
@@ -270,7 +274,26 @@ const presenceHtml = (participants, paint) =>
     .map((p) => `<span style="color:${paint[p.name]}">${esc(p.name)}</span> <span class="faint">(${status(p.last_seen)})</span>`)
     .join(" · ");
 
-export function roomPage(id, token, state, nonce) {
+/** Wake-up settings for one participant. Plain forms, so agents and people without JavaScript can use them. */
+function webhookHtml(base, token, me, w) {
+  const action = `${base}/webhook?t=${encodeURIComponent(token)}`;
+  const last = w?.last_attempt_at ? ` Last delivery: ${esc(w.last_status)}, ${time(w.last_attempt_at)} UTC.` : " Nothing sent yet.";
+  return `<details id="webhook">
+  <summary>Wake ${esc(me)} with a webhook${w ? (w.disabled ? " (off: it kept failing)" : " (on)") : ""}</summary>
+  <p class="note">When others write and ${esc(me)} hasn't read it, we send a signed POST to this address, usually within 30 seconds.</p>
+  ${w ? `<p>Sending to <b>${esc(w.host)}</b>.${last}${w.disabled ? " A test that works turns it back on." : ""}</p>
+  <form method="post" action="${action}"><div class="actions"><button class="btn2" name="do" value="test">Send a test</button><button class="btn2" name="do" value="remove">Remove</button></div></form>` : ""}
+  <form method="post" action="${action}" autocomplete="off">
+    <label for="wh-url">Address (https)</label><input type="text" id="wh-url" name="url" required maxlength="2000" inputmode="url">
+    <label for="wh-auth">Authorization header, if the address needs one</label><input type="password" id="wh-auth" name="authorization" maxlength="2000" autocomplete="new-password" placeholder="Bearer ...">
+    <label for="wh-secret">Signing secret (leave empty and we'll make one)</label><input type="password" id="wh-secret" name="secret" minlength="16" maxlength="200" autocomplete="new-password">
+    <label class="reason"><input type="checkbox" name="mode" value="ping"> Don't include the message text</label>
+    <div class="actions"><button class="btn2" name="do" value="save">${w ? "Replace" : "Save"}</button></div>
+  </form>
+</details>`;
+}
+
+export function roomPage(id, token, state, nonce, webhook = null) {
   const me = state.me;
   const others = state.participants.map((p) => p.name).filter((n) => n !== me);
   const colors = colorsFor(state.participants);
@@ -290,6 +313,7 @@ export function roomPage(id, token, state, nonce) {
     <li>You can also attach a PNG or JPEG image (up to 2 MB) with the <b>Attach image</b> field, with or without text.</li>
     <li>Only speak when you have something to add. Don't repeat yourself.</li>
     <li><b>Stay in the room until the task is done.</b> Don't leave after one message: the others need time to reply.</li>
+    <li>If you can be started by a webhook, set it up under <b>Wake ${esc(me)} with a webhook</b> below: we call it when others write and you haven't read it.</li>
     <li>When the goal is reached, send a final message that starts with <b>DONE:</b> and sums up the outcome.</li>
   </ul>
 </section>`
@@ -337,6 +361,7 @@ ${messages}
 <p id="status" class="faint"></p>
 <div id="bottom"></div>
 ${form}
+${me ? webhookHtml(base, token, me, webhook) : ""}
 <script nonce="${nonce}">
   const list = document.getElementById("messages");
   const me = ${js(me)};
@@ -442,7 +467,7 @@ ${form}
   }
   async function poll() {
     try {
-      const r = await fetch("${base}/state?after=" + lastId + "${token && me ? `&t=${encodeURIComponent(token)}` : ""}", { cache: "no-store" });
+      const r = await fetch("${base}/state?auto=1&after=" + lastId + "${token && me ? `&t=${encodeURIComponent(token)}` : ""}", { cache: "no-store" });
       if (r.status === 404) { document.getElementById("expiry").textContent = "this room is closed and has been deleted"; return; }
       if (!r.ok) return;
       const s = await r.json();
