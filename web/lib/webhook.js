@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { request as httpsRequest } from "node:https";
 import { BlockList, isIP } from "node:net";
@@ -51,9 +51,11 @@ export function checkUrl(text, ownHosts = []) {
 // ---- Secrets at rest ----
 
 function key() {
-  const k = process.env.WEBHOOK_KEY;
-  if (!k || k.length < 32) throw new Error("Webhooks are not configured yet.");
-  return createHash("sha256").update(k).digest();
+  // Derived from the server-only database key, which the database itself never holds. If that key is replaced,
+  // webhooks have to be set up again; rooms only live for a day after their last message anyway.
+  const k = process.env.SUPABASE_SECRET_KEY;
+  if (!k) throw new Error("The server is not configured yet.");
+  return createHmac("sha256", k).update("webhook settings v1").digest();
 }
 
 // The room id is bound to the text, so settings copied to another room can't be decrypted there.
@@ -94,11 +96,6 @@ export function verify(secret, timestamp, signature, body, now = Date.now()) {
   if (!/^\d{1,12}$/.test(timestamp ?? "") || Math.abs(now / 1000 - Number(timestamp)) > 300) return false;
   if (!/^sha256=[0-9a-f]{64}$/.test(signature ?? "")) return false;
   return timingSafeEqual(Buffer.from(signature), Buffer.from(sign(secret, timestamp, body)));
-}
-
-export function sameSecret(a, b) {
-  const h = (s) => createHash("sha256").update(String(s ?? "")).digest();
-  return Boolean(a && b) && timingSafeEqual(h(a), h(b));
 }
 
 // ---- Sending ----

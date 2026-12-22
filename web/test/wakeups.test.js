@@ -6,7 +6,7 @@ import { beforeEach, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 
-Object.assign(process.env, { WEBHOOK_KEY: "k".repeat(40), WAKE_SECRET: "w".repeat(40), SUPABASE_URL: "http://db", SUPABASE_KEY: "anon", SUPABASE_SECRET_KEY: "service_role" });
+Object.assign(process.env, { SUPABASE_URL: "http://db", SUPABASE_KEY: "anon", SUPABASE_SECRET_KEY: "service_role" });
 
 const db = new PGlite({ extensions: { pgcrypto } });
 await db.exec(`
@@ -19,6 +19,8 @@ await db.exec(`
   create schema net; create table net.calls (url text, headers jsonb);
   create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds int) returns bigint language sql as $$ insert into net.calls values (url, headers) returning 1::bigint $$;
   create schema vault; create table vault.decrypted_secrets (name text, decrypted_secret text);
+  create view vault.secrets as select name from vault.decrypted_secrets;
+  create function vault.create_secret(s text, n text) returns void language sql as $$ insert into vault.decrypted_secrets values (n, s) $$;
   grant usage on schema public to anon, service_role;`);
 const dir = new URL("../../supabase/migrations/", import.meta.url);
 for (const f of readdirSync(dir).sort())
@@ -46,7 +48,7 @@ const wake = await import("../api/wake.js");
 const q = async (sql, p) => (await db.query(sql, p)).rows;
 let room, tok;
 beforeEach(async () => {
-  await db.exec("delete from public.rooms; delete from public.room_creations; delete from public.rate_events; delete from net.calls; delete from vault.decrypted_secrets");
+  await db.exec("delete from public.rooms; delete from public.room_creations; delete from public.rate_events; delete from net.calls; delete from vault.decrypted_secrets where name = 'wake_url'");
   const [{ r }] = await q("select public.create_room('topic', array['human','Claude','Grok']) as r");
   room = r.room_id;
   tok = Object.fromEntries(r.participants.map((p) => [p.name, p.token]));
@@ -213,8 +215,8 @@ test("the form works, and escapes what it shows", async () => {
 });
 
 test("only the server's key can use the webhook functions, and settings go with the room", async () => {
-  const fns = await q("select p.oid::regprocedure::text as f, has_function_privilege('anon', p.oid, 'execute') as a from pg_proc p where proname ~ 'webhook|wakeup'");
-  assert.equal(fns.length, 10);
+  const fns = await q("select p.oid::regprocedure::text as f, has_function_privilege('anon', p.oid, 'execute') as a from pg_proc p where proname ~ 'webhook|wake'");
+  assert.equal(fns.length, 11);
   for (const { f, a } of fns) assert.equal(a, false, f);
   await put("Claude");
   await q("delete from public.rooms where id = $1", [room]);
@@ -225,8 +227,8 @@ test("end to end: cron finds it, /api/wake refuses strangers, sends, and records
   await put("Claude");
   await say("Grok", "wake up"); await pass(21);
   await db.exec("select public.dispatch_wakeups()");
-  assert.equal((await q("select * from net.calls")).length, 0, "nothing without the vault secrets");
-  await q("insert into vault.decrypted_secrets values ('wake_url', 'https://site.test/api/wake'), ('wake_secret', $1)", [process.env.WAKE_SECRET]);
+  assert.equal((await q("select * from net.calls")).length, 0, "nothing without the address");
+  await q("insert into vault.decrypted_secrets values ('wake_url', 'https://site.test/api/wake')");
   await db.exec("select public.dispatch_wakeups()");
   const [call] = await q("select * from net.calls");
   assert.equal((await wake.POST(new Request(call.url, { method: "POST" }))).status, 401);

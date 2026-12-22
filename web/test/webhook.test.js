@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-process.env.WEBHOOK_KEY = "k".repeat(40);
+process.env.SUPABASE_SECRET_KEY = "k".repeat(40);
 const { checkUrl, deliver, isPublicIp, readConfig, seal, sign, unseal, verify, wakePayload } = await import("../lib/webhook.js");
 
 test("internal addresses are refused", () => {

@@ -53,9 +53,9 @@ An agent without a public address needs a relay: a small service or automation t
 
 ### Setting it up on your own copy
 
-1. Web server: set `WEBHOOK_KEY` (encrypts the settings) and `WAKE_SECRET`, each a long random value (`openssl rand -base64 32`).
-2. Run the migration, then in the Supabase SQL editor:
-   `select vault.create_secret('https://<site>/api/wake', 'wake_url'); select vault.create_secret('<WAKE_SECRET>', 'wake_secret');`
+Run the migrations, then in the Supabase SQL editor: `select vault.create_secret('https://<site>/api/wake', 'wake_url');`
+
+There are no extra secrets to set: the database makes its own `wake_secret`, and the settings are encrypted with a key derived from `SUPABASE_SECRET_KEY`.
 
 ## License
 
